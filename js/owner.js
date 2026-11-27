@@ -130,7 +130,9 @@ const DEF = {
   ],
   Topping: [
     { k: 'Nama', label: 'Nama topping', req: true }, { k: 'Biaya_Manual', label: 'Biaya bahan per donat (Rp)', type: 'number', min: 0, hint: 'Dipakai bila resep topping belum diisi.' },
-    { k: 'Warna', label: 'Warna penanda', type: 'color' }, { k: 'Urutan', label: 'Urutan', type: 'number', def: 1 }, STATUS_F
+    { k: 'Urutan', label: 'Urutan', type: 'number', def: 1 }, STATUS_F,
+    { k: 'Foto_URL', label: 'Foto donat bertopping', type: 'foto', full: true, hint: 'Foto donat yang sudah diberi topping ini. Tampil di layar kasir saat memilih topping.' },
+    { k: 'Warna', label: 'Warna cadangan', type: 'color', hint: 'Dipakai bila foto belum diunggah atau gagal dimuat.' }
   ],
   Add_On: [
     { k: 'Nama', label: 'Nama add-on', req: true }, { k: 'Harga_per_Keping', label: 'Harga per keping (Rp)', type: 'number', min: 0, req: true },
@@ -195,7 +197,7 @@ const MenuPage = {
     const title = (r) => this.tab === 'Paket_Box' ? 'Box isi ' + r.Isi : (r.Nama || r.Nama_Varian);
     if (!rows.length) { $('#mbody').innerHTML = '<div class="empty">' + icon('menu') + '<div>Belum ada data. Tekan <b>Tambah</b>.</div></div>'; return; }
     $('#mbody').innerHTML = '<div class="list">' + rows.map((r) => '<div class="li" style="' + (String(r.Status) === 'Nonaktif' ? 'opacity:.6' : '') + '">' +
-      (this.tab === 'Produk' ? '<div style="width:52px;height:52px;border-radius:10px;overflow:hidden;background:var(--paper);display:grid;place-items:center;flex:none">' + prodImg(r) + '</div>' : this.tab === 'Topping' ? '<span class="swatch" style="background:' + esc(r.Warna) + '"></span>' : '') +
+      (this.tab === 'Produk' ? '<div style="width:52px;height:52px;border-radius:10px;overflow:hidden;background:var(--paper);display:grid;place-items:center;flex:none">' + prodImg(r) + '</div>' : this.tab === 'Topping' ? topImg(r, 'swatch swatch-lg') : '') +
       '<div class="grow"><div class="t">' + esc(title(r)) + '</div><div class="s">' + esc(sub(r)) + '</div></div>' + statusBadge(r.Status) +
       '<button class="icon-btn" data-e="' + esc(r.ID) + '" aria-label="Ubah">' + icon('edit') + '</button><button class="btn btn-ghost btn-sm" data-s="' + esc(r.ID) + '">' + (String(r.Status) === 'Nonaktif' ? 'Aktifkan' : 'Nonaktifkan') + '</button></div>').join('') + '</div>';
     $$('[data-e]').forEach((b) => b.onclick = () => this.edit(rows.find((r) => r.ID === b.dataset.e)));

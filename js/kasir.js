@@ -79,6 +79,12 @@ const Promo = {
   }
 };
 
+// ---------------------------------------------------------------- foto topping (cadangan: bulatan warna)
+function topImg(t, cls = 'swatch') {
+  if (t.Foto_URL) return '<span class="' + cls + ' has-img"><img src="' + esc(t.Foto_URL) + '" alt="" loading="lazy" onerror="this.parentNode.classList.remove(\'has-img\');this.parentNode.style.background=\'' + esc(t.Warna || '#C8924A') + '\';this.remove()"></span>';
+  return '<span class="' + cls + '" style="background:' + esc(t.Warna || '#C8924A') + '"></span>';
+}
+
 // ---------------------------------------------------------------- foto produk
 function prodImg(p) {
   if (p.Foto_URL) return '<img src="' + esc(p.Foto_URL) + '" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'ini\',textContent:\'' + esc((p.Nama || '?')[0]) + '\'}))">';
@@ -232,7 +238,7 @@ const BoxDialog = {
         (p.Pakai_Topping === 'Y' ? '<div class="sec-label">2 • Pilih topping <button class="pill" style="min-height:34px;text-transform:none;letter-spacing:0" id="bsatu">Satu rasa untuk semua</button></div>' +
           '<div class="row between small" style="margin-bottom:6px"><b style="color:' + (full ? 'var(--ok)' : 'var(--maroon)') + '">' + f + ' / ' + n + ' terisi' + (full ? ' ✓' : '') + '</b><span class="muted">' + (f < n ? 'Tambah ' + (n - f) + ' lagi' : f > n ? 'Kelebihan ' + (f - n) : '') + '</span></div>' +
           '<div class="progress' + (full ? ' full' : '') + '" style="margin-bottom:12px"><i style="width:' + (n ? Math.min(100, f / n * 100) : 0) + '%"></i></div>' +
-          '<div class="tops">' + tops.map((t) => { const c = st.top[t.ID] || 0; return '<div class="top' + (c ? ' on' : '') + '"><span class="swatch" style="background:' + esc(t.Warna || '#C8924A') + '"></span><span class="nm">' + esc(t.Nama) + '</span><div class="step"><button data-tm="' + t.ID + '" aria-label="Kurangi ' + esc(t.Nama) + '"' + (c ? '' : ' disabled style="opacity:.35"') + '>' + icon('minus', 'ico-sm') + '</button><span>' + c + '</span><button data-tp="' + t.ID + '" aria-label="Tambah ' + esc(t.Nama) + '"' + (f >= n ? ' disabled style="opacity:.35"' : '') + '>' + icon('plus', 'ico-sm') + '</button></div></div>'; }).join('') + '</div>' : '') +
+          '<div class="tops">' + tops.map((t) => { const c = st.top[t.ID] || 0; return '<div class="top' + (c ? ' on' : '') + '">' + topImg(t) + '<span class="nm">' + esc(t.Nama) + '</span><div class="step"><button data-tm="' + t.ID + '" aria-label="Kurangi ' + esc(t.Nama) + '"' + (c ? '' : ' disabled style="opacity:.35"') + '>' + icon('minus', 'ico-sm') + '</button><span>' + c + '</span><button data-tp="' + t.ID + '" aria-label="Tambah ' + esc(t.Nama) + '"' + (f >= n ? ' disabled style="opacity:.35"' : '') + '>' + icon('plus', 'ico-sm') + '</button></div></div>'; }).join('') + '</div>' : '') +
         (p.Pakai_Ucapan === 'Y' && add ? '<div class="sec-label">3 • Tulisan ucapan <label class="switch"><input type="checkbox" id="bucon"' + (st.ucapanOn ? ' checked' : '') + ' aria-label="Tambah tulisan ucapan"><span></span></label></div>' +
           (st.ucapanOn ? '<div class="field"><input class="input" id="buc" maxlength="60" placeholder="Contoh: HBD Sinta" value="' + esc(st.ucapan) + '"><div class="row between hint"><span>Maks ' + maxC() + ' karakter per keping coklat</span><span id="bucn">' + st.ucapan.length + '/60</span></div></div>' +
             '<div class="row between" style="margin-top:10px"><div><div class="flabel">Jumlah keping coklat</div><div class="hint">' + rp(add.Harga_per_Keping) + '/keping</div></div><div class="step"><button id="bkm" aria-label="Kurangi keping">' + icon('minus', 'ico-sm') + '</button><span id="bkn">' + st.keping + '</span><button id="bkp" aria-label="Tambah keping">' + icon('plus', 'ico-sm') + '</button></div></div>' +
@@ -253,7 +259,7 @@ const BoxDialog = {
       $$('[data-tp]', m).forEach((b) => b.onclick = () => { if (filled() < isi()) { st.top[b.dataset.tp] = (st.top[b.dataset.tp] || 0) + 1; render(); } });
       $$('[data-tm]', m).forEach((b) => b.onclick = () => { st.top[b.dataset.tm] = Math.max(0, (st.top[b.dataset.tm] || 0) - 1); render(); });
       const satu = $('#bsatu', m); if (satu) satu.onclick = async () => {
-        const pm = Modal.open({ title: 'Satu rasa untuk semua', body: '<div class="tops">' + tops.map((t) => '<button class="top" data-one="' + t.ID + '" style="cursor:pointer"><span class="swatch" style="background:' + esc(t.Warna) + '"></span><span class="nm">' + esc(t.Nama) + '</span></button>').join('') + '</div>' });
+        const pm = Modal.open({ title: 'Satu rasa untuk semua', body: '<div class="tops">' + tops.map((t) => '<button class="top" data-one="' + t.ID + '" style="cursor:pointer">' + topImg(t) + '<span class="nm">' + esc(t.Nama) + '</span></button>').join('') + '</div>' });
         $$('[data-one]', pm).forEach((b) => b.onclick = () => { st.top = {}; st.top[b.dataset.one] = isi(); pm.close(); render(); });
       };
       const on = $('#bucon', m); if (on) on.onchange = () => { st.ucapanOn = on.checked; render(); if (on.checked) setTimeout(() => $('#buc', m) && $('#buc', m).focus(), 30); };
