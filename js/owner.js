@@ -3,10 +3,45 @@
    ========================================================================= */
 'use strict';
 
+// Data Owner diubah LANGSUNG di perangkat (tampil seketika), lalu dikirim ke server di latar belakang.
+// Bila server menolak, perubahan dikembalikan seperti semula dan muncul pesan.
+const SHEET_KEY = { Produk: 'produk', Varian_Produk: 'varian', Paket_Box: 'paket', Topping: 'topping', Add_On: 'addon', Kategori: 'kategori', Opsi_Minuman: 'opsi', Bahan_Baku: 'bahan', Biaya_Tambahan: 'biaya', Promo: 'promo', Kemasan: 'kemasan' };
+const SHEET_PREFIX = { Produk: 'PRD', Varian_Produk: 'VAR', Paket_Box: 'BOX', Topping: 'TOP', Add_On: 'ADD', Kategori: 'KAT', Opsi_Minuman: 'OPS', Bahan_Baku: 'BHN', Biaya_Tambahan: 'BYA', Promo: 'PRM', Kemasan: 'KMS' };
 const O = {
+  inflight: 0, _t: null, _m: null,
   list(k) { return (App.owner && App.owner[k]) || []; },
-  set(data) { if (data && data.owner) { App.owner = data.owner; DB.set('owner:' + App.user.username, data.owner); App.hooks.ownerChanged(); refreshMenu(); } }
+  persist() { clearTimeout(this._t); this._t = setTimeout(() => App.owner && DB.set('owner:' + App.user.username, App.owner), 250); },
+  touch() { App.hooks.ownerChanged(); this.persist(); },
+  // Segarkan menu kasir setelah semua penyimpanan selesai (tidak menghambat)
+  refreshSoon() { clearTimeout(this._m); this._m = setTimeout(() => { if (this.inflight) return this.refreshSoon(); refreshMenu(); }, 2500); },
+  async send(action, data, revert, okMsg) {
+    this.inflight++;
+    const r = await api(action, data);
+    this.inflight--;
+    if (!r.success) { revert && revert(); this.touch(); toast('Gagal menyimpan: ' + (r.message || 'coba lagi'), 'error', 4500); return null; }
+    if (okMsg) toast(okMsg, 'ok', 1500);
+    this.refreshSoon();
+    return r;
+  }
 };
+function newLocalId(sheet) { return (SHEET_PREFIX[sheet] || 'ID') + '-' + uuid().replace(/-/g, '').slice(0, 8).toUpperCase(); }
+async function saveMaster(sheet, data, okMsg = 'Tersimpan ✓') {
+  if (navigator.onLine === false) { toast('Perubahan data butuh internet.', 'warn'); return false; }
+  const key = SHEET_KEY[sheet]; App.owner[key] = App.owner[key] || [];
+  const list = App.owner[key];
+  if (!data.ID) data.ID = newLocalId(sheet);
+  const prev = list.find((r) => r.ID === data.ID), snap = prev ? Object.assign({}, prev) : null;
+  if (prev) Object.assign(prev, data); else list.push(Object.assign({ Status: 'Aktif' }, data));
+  O.touch();
+  const r = await O.send('simpanMaster', { sheet, row: data }, () => {
+    const i = list.findIndex((x) => x.ID === data.ID);
+    if (snap) list[i] = snap; else if (i >= 0) list.splice(i, 1);
+  }, okMsg);
+  if (!r) return false;
+  const cur = list.find((x) => x.ID === data.ID); if (cur && r.data && r.data.row) Object.assign(cur, r.data.row);
+  O.persist();
+  return true;
+}
 function needOnlineOwner(el) {
   if (App.owner) return false;
   el.innerHTML = '<div class="empty">' + icon('wifioff') + '<div><b>Data Owner belum tersedia di perangkat ini.</b><br>Sambungkan ke internet lalu buka lagi halaman ini.</div><button class="btn btn-outline" style="margin-top:12px" onclick="refreshMenu(true).then(route)">Muat ulang</button></div>';
@@ -25,8 +60,15 @@ const HPP = {
   varian(v) { const p = O.list('produk').find((x) => x.ID === v.ID_Produk) || {}; return this.raw('Varian', v.ID, v.HPP_Manual) + this.extra(p.ID_Kategori); },
   topping(t) { return this.raw('Topping', t.ID, t.Biaya_Manual); },
   addon(a) { return this.raw('AddOn', a.ID, a.HPP_Manual); },
-  margin(harga, hpp) { harga = num(harga); return harga > 0 ? Math.round((harga - hpp) / harga * 100) : null; }
+  margin(harga, hpp) { harga = num(harga); return harga > 0 ? Math.round((harga - hpp) / harga * 100) : null; },
+  // Kemasan: harga per pcs = harga beli per pak ÷ isi per pak
+  kemUnit(id) { const k = O.list('kemasan').find((x) => x.ID === id); return k ? num(k.Harga_Beli) / (num(k.Isi_per_Pak) || 1) : 0; },
+  kemNama(id) { const k = O.list('kemasan').find((x) => x.ID === id); return k ? k.Nama : ''; },
+  kemProduk(p) { return p && p.Tipe_Jual !== 'Box' && p.ID_Kemasan ? this.kemUnit(p.ID_Kemasan) : 0; },
+  kemVarian(v) { if (v.ID_Kemasan) return this.kemUnit(v.ID_Kemasan); return this.kemProduk(O.list('produk').find((x) => x.ID === v.ID_Produk)); },
+  kemPaket(b) { return b.ID_Kemasan ? this.kemUnit(b.ID_Kemasan) : num(b.Biaya_Kemasan); }
 };
+const kemasanOpts = (kosong) => () => [['', kosong]].concat(O.list('kemasan').filter((k) => k.Status !== 'Nonaktif').map((k) => [k.ID, k.Nama + ' — ' + rp(HPP.kemUnit(k.ID)) + '/pcs']));
 const marginMin = () => num((App.owner && App.owner.pengaturan && App.owner.pengaturan.Margin_Min) || App.setting('Margin_Min', 30)) || 30;
 const marginBadge = (m) => m === null ? '' : m < marginMin() ? '<span class="badge b-warn">' + icon('warn', 'ico-sm') + ' margin ' + m + '%</span>' : '<span class="badge b-ok">margin ' + m + '%</span>';
 
@@ -70,38 +112,58 @@ function validate(root, fields, data) {
 async function uploadFoto(file) {
   if (!/^image\//.test(file.type)) throw new Error('Pilih berkas gambar.');
   const img = await fileToImage(file);
-  const c = resizeCanvas(img, 600);
-  const r = await api('uploadFoto', { dataUrl: c.toDataURL('image/jpeg', 0.82) });
+  const c = resizeCanvas(img, 480);                        // lebih kecil → unggah lebih cepat, tetap tajam di layar
+  const r = await api('uploadFoto', { dataUrl: c.toDataURL('image/jpeg', 0.8) });
   if (!r.success) throw new Error(r.message);
   return r.data.url;
 }
 function formModal({ title, sheet, row = {}, fields, cls = 'wide', onSaved, extraFoot = '' }) {
   const m = Modal.open({ title, cls, body: '<div class="grid2">' + fields.map((f) => fieldHtml(f, row[f.k])).join('') + '</div>', foot: extraFoot + '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" id="fsave" data-busy=" Menyimpan…">Simpan</button>' });
+  let uploading = null;
   $$('[data-foto]', m).forEach((inp) => inp.onchange = () => {
     const f = inp.files[0]; if (!f) return;
     const id = inp.dataset.foto, pv = $('#' + id + '_pv', m);
     pv.innerHTML = '<span class="spin" style="color:var(--maroon)"></span>';
-    uploadFoto(f).then((url) => { $('#' + id, m).value = url; pv.innerHTML = '<img src="' + esc(url) + '" style="width:100%;height:100%;object-fit:cover">'; })
-      .catch((e) => { pv.innerHTML = icon('image'); toast(e.message, 'error'); });
+    uploading = uploadFoto(f).then((url) => { $('#' + id, m).value = url; pv.innerHTML = '<img src="' + esc(url) + '" style="width:100%;height:100%;object-fit:cover">'; })
+      .catch((e) => { pv.innerHTML = icon('image'); toast(e.message, 'error'); }).finally(() => { uploading = null; });
   });
   $$('[data-fotodel]', m).forEach((b) => b.onclick = () => { $('#' + b.dataset.fotodel, m).value = ''; $('#' + b.dataset.fotodel + '_pv', m).innerHTML = icon('image'); b.remove(); });
   $('#fsave', m).onclick = () => {
     const data = Object.assign({}, row.ID ? { ID: row.ID } : {}, readForm(m, fields));
+    if (!row.ID && !fields.some((f) => f.k === 'Status')) data.Status = 'Aktif';
     if (!validate(m, fields, data)) return;
     busy($('#fsave', m), async () => {
-      const r = await api('simpanMaster', { sheet, row: data });
-      if (!r.success) return toast(r.message || 'Gagal menyimpan', 'error');
-      O.set(r.data); m.close(); toast('Tersimpan'); onSaved && onSaved(r.data.row);
+      if (uploading) { await uploading; fields.forEach((f) => { if (f.type === 'foto') data[f.k] = $('#f_' + f.k, m).value; }); }   // tunggu foto selesai terunggah
+      m.close();
+      const saving = saveMaster(sheet, data);
+      onSaved && onSaved(data);                    // daftar langsung diperbarui
+      saving.then((ok) => { if (!ok && onSaved) onSaved(data); });
     });
   };
+  return m;
+}
+// Baris daftar ringkas: gambar · nama + 1 baris keterangan · status (bila nonaktif) · panah
+function simpleRow(r, title, sub, media = '') {
+  const off = String(r.Status) === 'Nonaktif';
+  return '<button class="li li-btn' + (off ? ' is-off' : '') + '" data-e="' + esc(r.ID) + '">' + media +
+    '<span class="grow"><span class="t">' + esc(title) + '</span><span class="s clamp">' + esc(sub) + '</span></span>' +
+    (off ? '<span class="badge b-muted">Nonaktif</span>' : '') + icon('chevron') + '</button>';
+}
+// Form ubah + tombol Aktifkan/Nonaktifkan di bagian bawah form
+function editWithToggle({ title, sheet, row, fields, after }) {
+  const off = String(row.Status) === 'Nonaktif';
+  const m = formModal({ title, sheet, row, fields: fields.filter((f) => f.k !== 'Status'), onSaved: after,
+    extraFoot: row.ID ? '<button class="btn btn-ghost" id="ftoggle" style="flex:0 0 auto;color:' + (off ? 'var(--ok)' : 'var(--bad)') + '">' + (off ? 'Aktifkan' : 'Nonaktifkan') + '</button>' : '' });
+  const t = m.querySelector('#ftoggle');
+  if (t) t.onclick = () => { m.close(); toggleStatus(sheet, row, after); };
   return m;
 }
 async function toggleStatus(sheet, row, after) {
   const aktif = String(row.Status) !== 'Nonaktif';
   if (aktif && !(await Modal.confirm('Nonaktifkan?', '<b>' + esc(row.Nama || row.Nama_Varian || ('Isi ' + row.Isi)) + '</b> tidak akan tampil di kasir. Data lama tetap tersimpan untuk laporan.', { ok: 'Nonaktifkan', danger: true }))) return;
-  const r = aktif ? await api('hapusMaster', { sheet, id: row.ID }) : await api('simpanMaster', { sheet, row: { ID: row.ID, Status: 'Aktif' } });
-  if (!r.success) return toast(r.message, 'error');
-  O.set(r.data); toast(aktif ? 'Dinonaktifkan' : 'Diaktifkan'); after && after();
+  const saving = saveMaster(sheet, { ID: row.ID, Status: aktif ? 'Nonaktif' : 'Aktif' }, aktif ? 'Dinonaktifkan ✓' : 'Diaktifkan ✓');
+  after && after();
+  saving.then(() => after && after());
 }
 
 // ---------------------------------------------------------------- definisi kolom master
@@ -114,6 +176,7 @@ const DEF = {
     { k: 'Tipe_Jual', label: 'Cara jual', type: 'select', options: [['Satuan', 'Satuan (per biji)'], ['Box', 'Box (isi 3/6/9/12 + topping)'], ['Varian', 'Varian (loyang/potong/ukuran)']], def: 'Satuan' },
     { k: 'Harga_Jual', label: 'Harga jual (Rp)', type: 'number', min: 0, hint: 'Untuk Satuan. Box & Varian memakai harga di tab Paket Box / Varian.' },
     { k: 'HPP_Manual', label: 'HPP manual (Rp)', type: 'number', min: 0, hint: 'Dipakai bila resep belum diisi di Kalkulator HPP. Untuk Box: HPP 1 donat polos.' },
+    { k: 'ID_Kemasan', label: 'Kemasan per item', type: 'select', options: kemasanOpts('— tanpa kemasan —'), hint: 'Untuk Satuan/Varian. Box donat: kemasan diatur di tab Paket Box.' },
     { k: 'Urutan', label: 'Urutan tampil', type: 'number', min: 0, def: 1 },
     { k: 'Pakai_Topping', label: 'Pilih topping', type: 'yn', on: 'Ya (box donat)' }, { k: 'Pakai_Ucapan', label: 'Tulisan ucapan', type: 'yn', on: 'Bisa ditambah ucapan' },
     { k: 'Pakai_Opsi', label: 'Opsi minuman', type: 'yn', on: 'Suhu / gula / ekstra' }, STATUS_F,
@@ -122,11 +185,19 @@ const DEF = {
   Varian_Produk: [
     { k: 'ID_Produk', label: 'Produk', type: 'select', options: prodOpts('Varian'), req: true }, { k: 'Nama_Varian', label: 'Nama varian', req: true, hint: 'Contoh: Per Loyang, Per Potong, Regular, Large' },
     { k: 'Harga_Jual', label: 'Harga jual (Rp)', type: 'number', min: 0, req: true }, { k: 'HPP_Manual', label: 'HPP manual (Rp)', type: 'number', min: 0 },
+    { k: 'ID_Kemasan', label: 'Kemasan', type: 'select', options: kemasanOpts('— ikut kemasan produk —'), hint: 'Contoh: bolu per loyang pakai kotak bolu, per potong pakai mika.' },
     { k: 'Urutan', label: 'Urutan', type: 'number', def: 1 }, STATUS_F
   ],
   Paket_Box: [
     { k: 'ID_Produk', label: 'Produk box', type: 'select', options: prodOpts('Box'), req: true }, { k: 'Isi', label: 'Isi (donat)', type: 'number', min: 1, req: true },
-    { k: 'Harga_Jual', label: 'Harga per box (Rp)', type: 'number', min: 0, req: true }, { k: 'Biaya_Kemasan', label: 'Biaya kemasan box (Rp)', type: 'number', min: 0 }, STATUS_F
+    { k: 'Harga_Jual', label: 'Harga per box (Rp)', type: 'number', min: 0, req: true },
+    { k: 'ID_Kemasan', label: 'Kemasan box', type: 'select', options: kemasanOpts('— isi biaya manual —'), hint: 'Pilih kotak sesuai isi. Harga kemasan diatur di Kalkulator HPP → Kemasan.' },
+    { k: 'Biaya_Kemasan', label: 'Biaya kemasan manual (Rp)', type: 'number', min: 0, hint: 'Hanya dipakai bila kemasan box tidak dipilih.' }, STATUS_F
+  ],
+  Kemasan: [
+    { k: 'Nama', label: 'Nama kemasan', req: true, full: true, hint: 'Contoh: Kotak donat isi 6, Plastik OPP roti, Mika bolu potong' },
+    { k: 'Harga_Beli', label: 'Harga beli per pak (Rp)', type: 'number', min: 0, req: true }, { k: 'Isi_per_Pak', label: 'Isi per pak (pcs)', type: 'number', min: 1, req: true, def: 1, hint: 'Contoh: 1 pak OPP isi 100 lembar → 100' },
+    STATUS_F
   ],
   Topping: [
     { k: 'Nama', label: 'Nama topping', req: true }, { k: 'Biaya_Manual', label: 'Biaya bahan per donat (Rp)', type: 'number', min: 0, hint: 'Dipakai bila resep topping belum diisi.' },
@@ -186,9 +257,9 @@ const MenuPage = {
     const pname = (id) => (O.list('produk').find((p) => p.ID === id) || {}).Nama || '?';
     const kname = (id) => (O.list('kategori').find((k) => k.ID === id) || {}).Nama || '-';
     const sub = (r) => ({
-      Produk: () => kname(r.ID_Kategori) + ' · ' + r.Tipe_Jual + (r.Tipe_Jual === 'Satuan' ? ' · ' + rp(r.Harga_Jual) : '') + (r.Pakai_Topping === 'Y' ? ' · topping' : '') + (r.Pakai_Ucapan === 'Y' ? ' · ucapan' : ''),
+      Produk: () => kname(r.ID_Kategori) + ' · ' + r.Tipe_Jual + (r.Tipe_Jual === 'Satuan' ? ' · ' + rp(r.Harga_Jual) : '') + (r.ID_Kemasan && r.Tipe_Jual !== 'Box' ? ' · ' + HPP.kemNama(r.ID_Kemasan) : '') + (r.Pakai_Topping === 'Y' ? ' · topping' : '') + (r.Pakai_Ucapan === 'Y' ? ' · ucapan' : ''),
       Varian_Produk: () => pname(r.ID_Produk) + ' · ' + rp(r.Harga_Jual),
-      Paket_Box: () => pname(r.ID_Produk) + ' · ' + rp(r.Harga_Jual) + ' · kemasan ' + rp(r.Biaya_Kemasan),
+      Paket_Box: () => pname(r.ID_Produk) + ' · ' + rp(r.Harga_Jual) + ' · ' + (r.ID_Kemasan ? HPP.kemNama(r.ID_Kemasan) : 'kemasan manual') + ' ' + rp(HPP.kemPaket(r)),
       Topping: () => 'Biaya ' + rp(HPP.topping(r)) + '/donat',
       Add_On: () => rp(r.Harga_per_Keping) + '/keping · maks ' + r.Maks_Karakter + ' karakter',
       Kategori: () => O.list('produk').filter((p) => p.ID_Kategori === r.ID && p.Status !== 'Nonaktif').length + ' produk aktif',
@@ -196,16 +267,13 @@ const MenuPage = {
     }[this.tab])();
     const title = (r) => this.tab === 'Paket_Box' ? 'Box isi ' + r.Isi : (r.Nama || r.Nama_Varian);
     if (!rows.length) { $('#mbody').innerHTML = '<div class="empty">' + icon('menu') + '<div>Belum ada data. Tekan <b>Tambah</b>.</div></div>'; return; }
-    $('#mbody').innerHTML = '<div class="list">' + rows.map((r) => '<div class="li" style="' + (String(r.Status) === 'Nonaktif' ? 'opacity:.6' : '') + '">' +
-      (this.tab === 'Produk' ? '<div style="width:52px;height:52px;border-radius:10px;overflow:hidden;background:var(--paper);display:grid;place-items:center;flex:none">' + prodImg(r) + '</div>' : this.tab === 'Topping' ? topImg(r, 'swatch swatch-lg') : '') +
-      '<div class="grow"><div class="t">' + esc(title(r)) + '</div><div class="s">' + esc(sub(r)) + '</div></div>' + statusBadge(r.Status) +
-      '<button class="icon-btn" data-e="' + esc(r.ID) + '" aria-label="Ubah">' + icon('edit') + '</button><button class="btn btn-ghost btn-sm" data-s="' + esc(r.ID) + '">' + (String(r.Status) === 'Nonaktif' ? 'Aktifkan' : 'Nonaktifkan') + '</button></div>').join('') + '</div>';
-    $$('[data-e]').forEach((b) => b.onclick = () => this.edit(rows.find((r) => r.ID === b.dataset.e)));
-    $$('[data-s]').forEach((b) => b.onclick = () => toggleStatus(this.tab, rows.find((r) => r.ID === b.dataset.s), () => this.render()));
+    $('#mbody').innerHTML = '<div class="list">' + rows.map((r) => simpleRow(r, title(r), sub(r),
+      this.tab === 'Produk' ? '<span class="thumb">' + prodImg(r) + '</span>' : this.tab === 'Topping' ? topImg(r, 'swatch swatch-lg') : '')).join('') + '</div>';
+    $$('#mbody [data-e]').forEach((b) => b.onclick = () => this.edit(rows.find((r) => r.ID === b.dataset.e)));
   },
   edit(row) {
     const label = this.TABS.find((t) => t[0] === this.tab)[1];
-    formModal({ title: (row.ID ? 'Ubah ' : 'Tambah ') + label, sheet: this.tab, row, fields: DEF[this.tab], onSaved: () => this.render() });
+    editWithToggle({ title: (row.ID ? 'Ubah ' : 'Tambah ') + label, sheet: this.tab, row, fields: DEF[this.tab], after: () => this.render() });
   }
 };
 
@@ -213,7 +281,7 @@ const MenuPage = {
 const HppPage = {
   tab: 'resep', filter: 'Produk', sel: null,
   template() {
-    return '<div class="page-head"><h2>Kalkulator HPP</h2></div><div class="tabs" id="htabs"><button data-t="resep" class="on">Resep</button><button data-t="bahan">Bahan Baku</button><button data-t="biaya">Biaya Tambahan</button></div><div id="hbody"></div>';
+    return '<div class="page-head"><h2>Kalkulator HPP</h2></div><div class="tabs" id="htabs"><button data-t="resep" class="on">Resep</button><button data-t="bahan">Bahan Baku</button><button data-t="kemasan">Kemasan</button><button data-t="biaya">Biaya Tambahan</button></div><div id="hbody"></div>';
   },
   init(el) {
     $$('#htabs [data-t]', el).forEach((b) => b.onclick = () => { this.tab = b.dataset.t; $$('#htabs button', el).forEach((x) => x.classList.toggle('on', x === b)); this.render(); });
@@ -222,14 +290,20 @@ const HppPage = {
   show() { this.render(); },
   items() {
     const P = O.list('produk').filter((p) => p.Status !== 'Nonaktif');
-    if (this.filter === 'Produk') return P.filter((p) => p.Tipe_Jual !== 'Varian').map((p) => { const h = HPP.produk(p); return { tipe: 'Produk', id: p.ID, nama: p.Nama, kat: p.ID_Kategori, hpp: h, harga: p.Tipe_Jual === 'Satuan' ? num(p.Harga_Jual) : 0, box: p.Tipe_Jual === 'Box', unit: p.Tipe_Jual === 'Box' ? 'donat polos' : 'biji' }; });
-    if (this.filter === 'Varian') return O.list('varian').filter((v) => v.Status !== 'Nonaktif').map((v) => { const p = P.find((x) => x.ID === v.ID_Produk) || {}; return { tipe: 'Varian', id: v.ID, nama: (p.Nama || '') + ' — ' + v.Nama_Varian, kat: p.ID_Kategori, hpp: HPP.varian(v), harga: num(v.Harga_Jual), unit: v.Nama_Varian }; });
+    if (this.filter === 'Produk') return P.filter((p) => p.Tipe_Jual !== 'Varian').map((p) => { const h = HPP.produk(p) + HPP.kemProduk(p); return { tipe: 'Produk', id: p.ID, nama: p.Nama, kat: p.ID_Kategori, kem: HPP.kemProduk(p), kemNama: p.Tipe_Jual !== 'Box' ? HPP.kemNama(p.ID_Kemasan) : '', hpp: h, harga: p.Tipe_Jual === 'Satuan' ? num(p.Harga_Jual) : 0, box: p.Tipe_Jual === 'Box', unit: p.Tipe_Jual === 'Box' ? 'donat polos' : 'biji' }; });
+    if (this.filter === 'Varian') return O.list('varian').filter((v) => v.Status !== 'Nonaktif').map((v) => { const p = P.find((x) => x.ID === v.ID_Produk) || {}; return { tipe: 'Varian', id: v.ID, nama: (p.Nama || '') + ' — ' + v.Nama_Varian, kat: p.ID_Kategori, kem: HPP.kemVarian(v), kemNama: HPP.kemNama(v.ID_Kemasan || p.ID_Kemasan), hpp: HPP.varian(v) + HPP.kemVarian(v), harga: num(v.Harga_Jual), unit: v.Nama_Varian }; });
     if (this.filter === 'Topping') return O.list('topping').filter((t) => t.Status !== 'Nonaktif').map((t) => ({ tipe: 'Topping', id: t.ID, nama: 'Topping ' + t.Nama, hpp: HPP.topping(t), harga: 0, unit: 'donat' }));
     return O.list('addon').filter((a) => a.Status !== 'Nonaktif').map((a) => ({ tipe: 'AddOn', id: a.ID, nama: a.Nama, hpp: HPP.addon(a), harga: num(a.Harga_per_Keping), unit: 'keping' }));
   },
   render() {
     const body = $('#hbody'); if (!body || needOnlineOwner(body)) return;
     if (this.tab === 'bahan') return this.renderMaster('Bahan_Baku', 'bahan', (b) => rp(b.Harga_Beli) + ' / ' + b.Isi_per_Satuan + ' ' + b.Satuan + ' → ' + rp(num(b.Harga_Beli) / (num(b.Isi_per_Satuan) || 1)).replace(/,00$/, '') + '/' + b.Satuan + (b.Tgl_Update ? ' · diperbarui ' + fmtTgl(b.Tgl_Update) : ''));
+    if (this.tab === 'kemasan') return this.renderMaster('Kemasan', 'kemasan', (k) => {
+      const pakai = O.list('paket').filter((b) => b.ID_Kemasan === k.ID && b.Status !== 'Nonaktif').map((b) => 'Box isi ' + b.Isi)
+        .concat(O.list('produk').filter((p) => p.ID_Kemasan === k.ID && p.Tipe_Jual !== 'Box' && p.Status !== 'Nonaktif').map((p) => p.Nama))
+        .concat(O.list('varian').filter((v) => v.ID_Kemasan === k.ID && v.Status !== 'Nonaktif').map((v) => v.Nama_Varian));
+      return rp(k.Harga_Beli) + ' / ' + num(k.Isi_per_Pak) + ' pcs → ' + rp(HPP.kemUnit(k.ID)) + '/pcs · ' + (pakai.length ? 'dipakai: ' + pakai.join(', ') : 'belum dipakai');
+    });
     if (this.tab === 'biaya') return this.renderMaster('Biaya_Tambahan', 'biaya', (b) => rp(b.Nominal_per_Unit) + ' per unit · ' + (b.Berlaku_Untuk === 'Semua' || !b.Berlaku_Untuk ? 'semua produk' : 'kategori ' + ((O.list('kategori').find((k) => k.ID === b.Berlaku_Untuk) || {}).Nama || '?')));
     const items = this.items();
     if (!this.sel || !items.find((i) => i.id === this.sel.id && i.tipe === this.sel.tipe)) this.sel = null;
@@ -252,35 +326,36 @@ const HppPage = {
       const valid = st.rows.filter((r) => r.ID_Bahan && num(r.Takaran) > 0);
       const total = valid.reduce((s, r) => s + num(r.Takaran) * (unit[r.ID_Bahan] || 0), 0);
       const per = valid.length ? total / Math.max(1, num(st.hasil) || 1) : manual;
-      return { total, per, hpp: per + extra, pakaiResep: valid.length > 0 };
+      return { total, per, hpp: per + extra + (item.kem || 0), pakaiResep: valid.length > 0 };
     };
     const paint = () => {
       const c = calc(), mg = HPP.margin(item.harga, c.hpp), saran = c.hpp / (1 - Math.min(95, st.target) / 100);
       const boxRows = item.box ? O.list('paket').filter((b) => b.ID_Produk === item.id && b.Status !== 'Nonaktif').sort((a, b) => num(a.Isi) - num(b.Isi)).map((b) => {
         const avgTop = O.list('topping').filter((t) => t.Status !== 'Nonaktif'); const tAvg = avgTop.length ? avgTop.reduce((s, t) => s + HPP.topping(t), 0) / avgTop.length : 0;
-        const h = c.hpp * num(b.Isi) + num(b.Biaya_Kemasan) + tAvg * num(b.Isi);
-        return '<tr><td class="nw">Isi ' + b.Isi + '</td><td class="r">' + rp(b.Harga_Jual) + '</td><td class="r">' + rp(h) + '</td><td class="r">' + marginBadge(HPP.margin(b.Harga_Jual, h)) + '</td><td class="r">' + rp(h / (1 - Math.min(95, st.target) / 100)) + '</td></tr>';
+        const h = c.hpp * num(b.Isi) + HPP.kemPaket(b) + tAvg * num(b.Isi);
+        return '<tr><td class="nw b-isi">Box isi ' + b.Isi + '</td><td class="r" data-l="Harga">' + rp(b.Harga_Jual) + '</td><td class="r" data-l="HPP*">' + rp(h) + '</td><td class="r b-mg">' + marginBadge(HPP.margin(b.Harga_Jual, h)) + '</td><td class="r" data-l="Harga saran">' + rp(h / (1 - Math.min(95, st.target) / 100)) + '</td></tr>';
       }).join('') : '';
       $('#hres', el).innerHTML = '<div class="res-card"><div class="sumline"><span>Total bahan per adonan</span><b>' + rp(c.total) + '</b></div><div class="sumline muted"><span>÷ ' + (num(st.hasil) || 1) + ' hasil jadi</span><span>' + rp(c.pakaiResep ? c.per : 0) + '</span></div>' +
         (extra ? '<div class="sumline"><span>Biaya tambahan / unit</span><span>' + rp(extra) + '</span></div>' : '') +
+        (item.kem ? '<div class="sumline"><span>Kemasan' + (item.kemNama ? ' (' + esc(item.kemNama) + ')' : '') + '</span><span>' + rp(item.kem) + '</span></div>' : '') +
         (!c.pakaiResep ? '<div class="hint" style="margin-top:6px">Resep kosong — memakai HPP manual ' + rp(manual) + '.</div>' : '') +
         '<div style="border-top:1px dashed var(--border-d);margin-top:8px;padding-top:8px;text-align:center"><div class="label-up">HPP per ' + esc(item.unit) + '</div><div class="big num">' + rp(c.hpp) + '</div></div></div>';
       $('#hsim', el).innerHTML = (item.harga ? '<div class="row between"><span>Harga jual sekarang <b>' + rp(item.harga) + '</b></span>' + marginBadge(mg) + '</div>' : '') +
         '<div class="row between" style="margin-top:10px"><span class="flabel">Target margin</span><b>' + st.target + '%</b></div><input type="range" min="5" max="80" step="1" id="hrange" value="' + st.target + '" aria-label="Target margin">' +
-        (item.box ? '<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><tr><th>Box</th><th class="r">Harga</th><th class="r">HPP*</th><th class="r">Margin</th><th class="r">Harga saran</th></tr>' + boxRows + '</table></div><div class="hint">*HPP box = donat polos × isi + kemasan + rata-rata biaya topping.</div>'
+        (item.box ? '<div class="tbl-wrap" style="margin-top:10px"><table class="tbl boxsim"><tr><th>Box</th><th class="r">Harga</th><th class="r">HPP*</th><th class="r">Margin</th><th class="r">Harga saran</th></tr>' + boxRows + '</table></div><div class="hint">*HPP box = donat polos × isi + kemasan + rata-rata biaya topping.</div>'
           : '<div class="row between" style="margin-top:8px"><span>Harga saran</span><b class="num">' + rp(Math.ceil(saran / 500) * 500) + '</b></div>');
       $('#hrange', el).oninput = (e) => { st.target = num(e.target.value); paint(); };
     };
     const rowsHtml = () => st.rows.map((r, i) => {
       const b = bahan.find((x) => x.ID === r.ID_Bahan);
       const err = r.ID_Bahan && r.Takaran !== '' && !(num(r.Takaran) > 0);
-      return '<tr><td><select class="input" data-rb="' + i + '"><option value="">— pilih bahan —</option>' + bahan.map((x) => '<option value="' + x.ID + '"' + (x.ID === r.ID_Bahan ? ' selected' : '') + '>' + esc(x.Nama) + '</option>').join('') + '</select></td>' +
-        '<td style="width:120px"><input class="input' + (err ? ' is-error' : '') + '" type="number" inputmode="decimal" min="0" step="any" data-rt="' + i + '" value="' + esc(r.Takaran) + '">' + (err ? '<div class="field-err">Takaran harus lebih dari 0</div>' : '') + '</td>' +
-        '<td class="muted">' + esc(b ? b.Satuan : '') + '</td><td class="r muted">' + (b ? rp(unit[b.ID]) : '') + '</td><td class="r" data-sub="' + i + '">' + (b ? rp(num(r.Takaran) * unit[b.ID]) : '') + '</td>' +
-        '<td><button class="icon-btn" data-rd="' + i + '" aria-label="Hapus baris">' + icon('trash', 'ico-sm') + '</button></td></tr>';
+      return '<tr><td class="c-b"><select class="input" data-rb="' + i + '" aria-label="Bahan"><option value="">— pilih bahan —</option>' + bahan.map((x) => '<option value="' + x.ID + '"' + (x.ID === r.ID_Bahan ? ' selected' : '') + '>' + esc(x.Nama) + '</option>').join('') + '</select></td>' +
+        '<td class="c-t" style="width:120px"><input class="input' + (err ? ' is-error' : '') + '" type="number" inputmode="decimal" min="0" step="any" data-rt="' + i + '" value="' + esc(r.Takaran) + '" aria-label="Takaran" placeholder="Takaran">' + (err ? '<div class="field-err">Takaran harus lebih dari 0</div>' : '') + '</td>' +
+        '<td class="c-s muted">' + esc(b ? b.Satuan : '') + '</td><td class="c-h r muted">' + (b ? '<span class="show-m">@ </span>' + rp(unit[b.ID]) + '<span class="show-m">/' + esc(b.Satuan) + '</span>' : '') + '</td><td class="c-u r" data-sub="' + i + '">' + (b ? rp(num(r.Takaran) * unit[b.ID]) : '') + '</td>' +
+        '<td class="c-d"><button class="icon-btn" data-rd="' + i + '" aria-label="Hapus baris">' + icon('trash', 'ico-sm') + '</button></td></tr>';
     }).join('');
-    el.innerHTML = '<div class="card card-pad"><div class="row wrap between"><button class="btn btn-ghost btn-sm show-m" id="hback">' + icon('back', 'ico-sm') + 'Daftar</button><h3 style="font-size:24px">' + esc(item.nama) + '</h3><label class="row small">Hasil jadi per adonan <input class="input" type="number" min="1" id="hhasil" value="' + st.hasil + '" style="width:90px"> <span>' + (item.unit === 'donat polos' ? 'donat' : 'pcs') + '</span></label></div>' +
-      '<div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>Bahan</th><th>Takaran</th><th>Satuan</th><th class="r">Harga/unit</th><th class="r">Subtotal</th><th></th></tr></thead><tbody id="hrows">' + rowsHtml() + '</tbody></table></div>' +
+    el.innerHTML = '<div class="card card-pad"><button class="btn btn-ghost btn-sm show-m" id="hback" style="margin:-6px 0 6px -8px">' + icon('back', 'ico-sm') + 'Daftar</button><div class="row wrap between"><h3 style="font-size:24px;min-width:0;overflow-wrap:anywhere">' + esc(item.nama) + '</h3><label class="row small">Hasil jadi per adonan <input class="input" type="number" min="1" id="hhasil" value="' + st.hasil + '" style="width:90px"> <span>' + (item.unit === 'donat polos' ? 'donat' : 'pcs') + '</span></label></div>' +
+      '<div class="tbl-wrap" style="margin-top:12px"><table class="tbl resep"><thead><tr><th>Bahan</th><th>Takaran</th><th>Satuan</th><th class="r">Harga/unit</th><th class="r">Subtotal</th><th></th></tr></thead><tbody id="hrows">' + rowsHtml() + '</tbody></table></div>' +
       '<div class="row" style="margin-top:8px"><button class="btn btn-ghost btn-sm" id="hadd">' + icon('plus', 'ico-sm') + 'Tambah bahan</button><span class="grow"></span><button class="btn btn-ghost btn-sm" id="hnewb">Bahan baru…</button></div>' +
       '<div class="' + (item.box ? 'stack' : 'charts2') + '" style="margin-top:12px"><div id="hres"></div><div class="card card-pad" id="hsim"></div></div>' +
       '<div class="hint" style="margin-top:10px">' + icon('info', 'ico-sm') + ' HPP transaksi lama tidak berubah saat harga bahan atau resep diubah.</div>' +
@@ -300,20 +375,22 @@ const HppPage = {
     $('#hsave', el).onclick = () => {
       if (st.rows.some((r) => r.ID_Bahan && !(num(r.Takaran) > 0))) { redraw(); return toast('Takaran harus lebih dari 0.', 'error'); }
       if (!(num(st.hasil) >= 1)) return toast('Hasil jadi minimal 1.', 'error');
-      busy($('#hsave', el), async () => {
-        const r = await api('simpanResep', { tipe: item.tipe, idItem: item.id, hasil: num(st.hasil), rows: st.rows.filter((x) => x.ID_Bahan).map((x) => ({ ID_Bahan: x.ID_Bahan, Takaran: num(x.Takaran) })) });
-        if (!r.success) return toast(r.message, 'error');
-        this.dirty = false; O.set(r.data); toast('Resep disimpan, HPP diperbarui');
-      });
+      if (navigator.onLine === false) return toast('Menyimpan resep butuh internet.', 'warn');
+      const rows = st.rows.filter((x) => x.ID_Bahan).map((x) => ({ ID_Bahan: x.ID_Bahan, Takaran: num(x.Takaran) }));
+      const snapR = App.owner.resep.slice(), snapI = App.owner.resepInfo.slice();
+      App.owner.resep = App.owner.resep.filter((r) => !(r.Tipe === item.tipe && String(r.ID_Item) === String(item.id)))
+        .concat(rows.map((r) => ({ ID: newLocalId('RSP'), Tipe: item.tipe, ID_Item: item.id, ID_Bahan: r.ID_Bahan, Takaran: r.Takaran })));
+      App.owner.resepInfo = App.owner.resepInfo.filter((r) => !(r.Tipe === item.tipe && String(r.ID_Item) === String(item.id))).concat([{ Tipe: item.tipe, ID_Item: item.id, Hasil_Jadi: num(st.hasil) }]);
+      this.dirty = false; O.touch(); this.render();
+      O.send('simpanResep', { tipe: item.tipe, idItem: item.id, hasil: num(st.hasil), rows }, () => { App.owner.resep = snapR; App.owner.resepInfo = snapI; }, 'Resep disimpan, HPP diperbarui ✓');
     };
   },
   renderMaster(sheet, key, sub) {
-    const rows = O.list(key).slice().sort((a, b) => (String(a.Status) === 'Nonaktif') - (String(b.Status) === 'Nonaktif') || String(a.Nama).localeCompare(b.Nama));
-    $('#hbody').innerHTML = '<div class="row" style="margin-bottom:12px"><span class="muted small grow">' + (sheet === 'Bahan_Baku' ? 'Harga bahan diperbarui → semua HPP terkait ikut dihitung ulang.' : 'Biaya tambahan ditambahkan ke HPP setiap produk/varian.') + '</span><button class="btn btn-primary" id="hmnew">' + icon('plus', 'ico-sm') + 'Tambah</button></div>' +
-      '<div class="list">' + (rows.length ? rows.map((r) => '<div class="li" style="' + (String(r.Status) === 'Nonaktif' ? 'opacity:.6' : '') + '"><div class="grow"><div class="t">' + esc(r.Nama) + '</div><div class="s">' + esc(sub(r)) + '</div></div>' + statusBadge(r.Status) + '<button class="icon-btn" data-e="' + r.ID + '" aria-label="Ubah">' + icon('edit') + '</button><button class="btn btn-ghost btn-sm" data-s="' + r.ID + '">' + (String(r.Status) === 'Nonaktif' ? 'Aktifkan' : 'Nonaktifkan') + '</button></div>').join('') : '<div class="empty">Belum ada data.</div>') + '</div>';
-    $('#hmnew').onclick = () => formModal({ title: 'Tambah', sheet, fields: DEF[sheet], onSaved: () => this.render() });
-    $$('#hbody [data-e]').forEach((b) => b.onclick = () => formModal({ title: 'Ubah ' + (sheet === 'Bahan_Baku' ? 'bahan' : 'biaya'), sheet, row: rows.find((r) => r.ID === b.dataset.e), fields: DEF[sheet], onSaved: () => this.render() }));
-    $$('#hbody [data-s]').forEach((b) => b.onclick = () => toggleStatus(sheet, rows.find((r) => r.ID === b.dataset.s), () => this.render()));
+    const rows = O.list(key).slice().sort((a, b) => (String(a.Status) === 'Nonaktif') - (String(b.Status) === 'Nonaktif') || String(a.Nama).localeCompare(String(b.Nama), 'id', { numeric: true }));
+    $('#hbody').innerHTML = '<div class="row" style="margin-bottom:12px"><span class="muted small grow">' + (sheet === 'Bahan_Baku' ? 'Harga bahan diperbarui → semua HPP terkait ikut dihitung ulang.' : sheet === 'Kemasan' ? 'Harga kemasan per pcs masuk ke HPP produk, varian, atau box yang memakainya.' : 'Biaya tambahan ditambahkan ke HPP setiap produk/varian.') + '</span><button class="btn btn-primary" id="hmnew">' + icon('plus', 'ico-sm') + 'Tambah</button></div>' +
+      '<div class="list">' + (rows.length ? rows.map((r) => simpleRow(r, r.Nama, sub(r))).join('') : '<div class="empty">Belum ada data.</div>') + '</div>';
+    $('#hmnew').onclick = () => formModal({ title: sheet === 'Kemasan' ? 'Tambah kemasan' : 'Tambah', sheet, fields: DEF[sheet].filter((f) => f.k !== 'Status'), onSaved: () => this.render() });
+    $$('#hbody [data-e]').forEach((b) => b.onclick = () => editWithToggle({ title: 'Ubah ' + (sheet === 'Bahan_Baku' ? 'bahan' : sheet === 'Kemasan' ? 'kemasan' : 'biaya'), sheet, row: rows.find((r) => r.ID === b.dataset.e), fields: DEF[sheet], after: () => this.render() }));
   }
 };
 
@@ -566,14 +643,18 @@ const Akun = {
     on('alogodel', async (e) => { if (!(await Modal.confirm('Hapus logo?', 'Struk dan aplikasi akan memakai inisial nama usaha.', { ok: 'Hapus', danger: true }))) return; const r = await api('uploadLogo', { logo: '', logoStruk: '', hapus: true }); if (!r.success) return toast(r.message, 'error'); await refreshMenu(true); toast('Logo dihapus'); this.render(); });
     on('aunew', () => this.user({}));
     $$('[data-u]').forEach((b) => b.onclick = () => this.user(App.owner.pengguna.find((p) => p.Username === b.dataset.u)));
-    $$('[data-d]').forEach((b) => b.onclick = async () => { const d = App.owner.perangkat.find((x) => x.Kode === b.dataset.d); const v = await Modal.prompt('Nama perangkat', 'Nama untuk perangkat ' + d.Kode, { value: d.Nama }); if (!v) return; const r = await api('namaiPerangkat', { kode: d.Kode, nama: v }); if (!r.success) return toast(r.message, 'error'); O.set(r.data); });
+    $$('[data-d]').forEach((b) => b.onclick = async () => { const d = App.owner.perangkat.find((x) => x.Kode === b.dataset.d); const v = await Modal.prompt('Nama perangkat', 'Nama untuk perangkat ' + d.Kode, { value: d.Nama }); if (!v) return; const lama = d.Nama; d.Nama = v; O.touch(); O.send('namaiPerangkat', { kode: d.Kode, nama: v }, () => { d.Nama = lama; }, 'Nama perangkat disimpan ✓'); });
     on('alog', async (e) => busy(e.currentTarget, async () => { const r = await api('log', {}); if (!r.success) return toast(r.message, 'error'); Modal.open({ title: 'Log aktivitas', cls: 'wide', body: '<div class="tbl-wrap"><table class="tbl"><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Detail</th></tr>' + r.data.map((l) => '<tr><td>' + fmtTgl(l.Waktu) + ' ' + fmtJam(l.Waktu) + '</td><td>' + esc(l.Username) + '</td><td>' + esc(l.Aksi) + '</td><td>' + esc(l.Detail) + '</td></tr>').join('') + '</table></div>' }); }));
   },
   saveSettings(btn, keys) {
     const root = btn.closest('.card'), fields = keys.map((k) => ({ k, label: k.replace(/_/g, ' '), req: k === 'Nama_Usaha', type: k === 'Margin_Min' ? 'number' : k === 'Lebar_Kertas' ? 'select' : 'text' }));
     const data = readForm(root, fields);
     if (!validate(root, fields, data)) return;
-    busy(btn, async () => { const r = await api('simpanPengaturan', data); if (!r.success) return toast(r.message, 'error'); O.set(r.data); toast('Pengaturan disimpan'); });
+    if (navigator.onLine === false) return toast('Menyimpan pengaturan butuh internet.', 'warn');
+    const snapO = Object.assign({}, App.owner.pengaturan), snapM = Object.assign({}, App.menu.pengaturan);
+    Object.assign(App.owner.pengaturan, data); Object.assign(App.menu.pengaturan, data);
+    O.touch(); App.hooks.menuChanged(); toast('Pengaturan disimpan', 'ok', 1500);
+    O.send('simpanPengaturan', data, () => { App.owner.pengaturan = snapO; App.menu.pengaturan = snapM; App.hooks.menuChanged(); });
   },
   async logo(file) {
     if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return toast('Format harus PNG, JPG, atau WebP.', 'error');
@@ -610,7 +691,7 @@ const Akun = {
     const m = Modal.open({ title: isNew ? 'Tambah pengguna' : 'Ubah pengguna', cls: 'wide', body: '<div class="grid2">' + fields.map((f) => fieldHtml(f, row[f.k])).join('') + '</div>', foot: '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" id="usave" data-busy=" Menyimpan…">Simpan</button>' });
     if (!isNew) $('#f_Username', m).readOnly = true;
     $('#f_PIN', m).setAttribute('inputmode', 'numeric'); $('#f_PIN', m).maxLength = 6;
-    $('#usave', m).onclick = () => { const d = readForm(m, fields); if (!validate(m, fields, d)) return; busy($('#usave', m), async () => { const r = await api('simpanPengguna', d); if (!r.success) return toast(r.message, 'error'); O.set(r.data); m.close(); toast('Pengguna disimpan'); }); };
+    $('#usave', m).onclick = () => { const d = readForm(m, fields); if (!validate(m, fields, d)) return; busy($('#usave', m), async () => { const r = await api('simpanPengguna', d); if (!r.success) return toast(r.message, 'error'); App.owner.pengguna = r.data.pengguna; O.touch(); m.close(); toast('Pengguna disimpan'); }); };
   },
   async gantiPin() {
     if (navigator.onLine === false) return toast('Ganti PIN butuh internet.', 'warn');

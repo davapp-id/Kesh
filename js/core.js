@@ -361,11 +361,15 @@ async function applyBoot(boot) {
     App.menuAt = Date.now();
     const c = await DB.get('menu'); if (c) { c.at = App.menuAt; await DB.set('menu', c); }
   }
-  if (boot.owner && App.isOwner) { App.owner = boot.owner; await DB.set('owner:' + App.user.username, boot.owner); App.hooks.ownerChanged(); }
+  if (boot.owner && App.isOwner) { App.owner = boot.owner; }
+  if (App.owner && App.isOwner && (boot.owner || boot.pending)) {
+    App.owner.pending = boot.pending || App.owner.pending || [];
+    await DB.set('owner:' + App.user.username, App.owner); App.hooks.ownerChanged();
+  }
 }
 async function refreshMenu(force) {
   if (!App.session || navigator.onLine === false) return;
-  const res = await api('bootstrap', { ver: force ? '' : App.menuVer });
+  const res = await api('bootstrap', { ver: force ? '' : App.menuVer, hasOwner: !!App.owner });
   if (res.success) await applyBoot(res.data);
   return res;
 }

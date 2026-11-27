@@ -376,3 +376,38 @@ input[type=range] { width: 100%; accent-color: var(--maroon); }
   #print-area { display: block; font-family: 'Courier New', monospace; color: #000; }
   @page { margin: 0; }
 }
+
+/* ---------- v1.0.2: daftar ringkas & resep di HP ---------- */
+.split > * { min-width: 0; }
+.li-btn { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: background .12s; }
+.li-btn:hover { background: var(--input); }
+.li-btn:active { transform: scale(.99); }
+.li-btn > svg:last-child { color: var(--muted); }
+.li-btn .grow { display: flex; flex-direction: column; gap: 2px; }
+.li.is-off { opacity: .6; }
+.li .s.clamp { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thumb { width: 48px; height: 48px; border-radius: 10px; overflow: hidden; background: var(--paper); display: grid; place-items: center; flex: none; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb .ini { font-family: var(--serif); font-size: 22px; color: var(--maroon); opacity: .6; }
+@media (max-width: 699px) {
+  .tbl-wrap:has(.tbl.resep) { overflow: visible; border: 0; background: none; }
+  .tbl.resep, .tbl.resep tbody { display: block; }
+  .tbl.resep thead { display: none; }
+  .tbl.resep tr { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; grid-template-areas: "b b b" "t s d" "h u u"; gap: 8px; align-items: center; padding: 12px; margin-bottom: 10px; background: var(--input); border: 1px solid var(--border); border-radius: 12px; }
+  .tbl.resep tr:hover td { background: none; }
+  .tbl.resep td { padding: 0; border: 0; width: auto !important; }
+  .tbl.resep .c-b { grid-area: b; } .tbl.resep .c-t { grid-area: t; } .tbl.resep .c-s { grid-area: s; min-width: 36px; }
+  .tbl.resep .c-d { grid-area: d; } .tbl.resep .c-h { grid-area: h; text-align: left; font-size: 13px; }
+  .tbl.resep .c-u { grid-area: u; font-weight: 700; color: var(--maroon); }
+}
+@media (max-width: 699px) {
+  .tbl-wrap:has(.tbl.boxsim) { overflow: visible; border: 0; background: none; }
+  .tbl.boxsim, .tbl.boxsim tbody { display: block; }
+  .tbl.boxsim tr:first-child { display: none; }
+  .tbl.boxsim tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 10px 12px; margin-bottom: 8px; background: var(--input); border: 1px solid var(--border); border-radius: 12px; }
+  .tbl.boxsim td { padding: 0; border: 0; display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+  .tbl.boxsim td[data-l] { grid-column: 1 / -1; }
+  .tbl.boxsim td[data-l]::before { content: attr(data-l); color: var(--muted); }
+  .tbl.boxsim .b-isi { font-weight: 700; grid-row: 1; grid-column: 1; align-items: center; }
+  .tbl.boxsim .b-mg { grid-row: 1; grid-column: 2; }
+}
