@@ -4,5 +4,5 @@
    ========================================================================= */
 window.KESH_CONFIG = {
   GAS_URL: 'https://script.google.com/macros/s/AKfycbxEHuzBzwtEnRvqb02N0ioj7O4Q5gUJhy-YtylzKmSXjcedSRRVkZI7G3ZCrybAX4yHdg/exec',
-  APP_VERSION: '1.0.3'
+  APP_VERSION: '1.0.4'
 };

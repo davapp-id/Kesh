@@ -66,7 +66,7 @@ const HPP = {
   kemNama(id) { const k = O.list('kemasan').find((x) => x.ID === id); return k ? k.Nama : ''; },
   kemProduk(p) { return p && p.Tipe_Jual !== 'Box' && p.ID_Kemasan ? this.kemUnit(p.ID_Kemasan) : 0; },
   kemVarian(v) { if (v.ID_Kemasan) return this.kemUnit(v.ID_Kemasan); return this.kemProduk(O.list('produk').find((x) => x.ID === v.ID_Produk)); },
-  kemPaket(b) { return b.ID_Kemasan ? this.kemUnit(b.ID_Kemasan) : num(b.Biaya_Kemasan); }
+  kemPaket(b) { return b.ID_Kemasan ? this.kemUnit(b.ID_Kemasan) : 0; }
 };
 const kemasanOpts = (kosong) => () => [['', kosong]].concat(O.list('kemasan').filter((k) => k.Status !== 'Nonaktif').map((k) => [k.ID, k.Nama + ' — ' + rp(HPP.kemUnit(k.ID)) + '/pcs']));
 const marginMin = () => num((App.owner && App.owner.pengaturan && App.owner.pengaturan.Margin_Min) || App.setting('Margin_Min', 30)) || 30;
@@ -178,7 +178,7 @@ const DEF = {
     { k: 'HPP_Manual', label: 'HPP manual (Rp)', type: 'number', min: 0, hint: 'Dipakai bila resep belum diisi di Kalkulator HPP. Untuk Box: HPP 1 donat polos.' },
     { k: 'ID_Kemasan', label: 'Kemasan per item', type: 'select', options: kemasanOpts('— tanpa kemasan —'), hint: 'Untuk Satuan/Varian. Box donat: kemasan diatur di tab Paket Box.' },
     { k: 'Urutan', label: 'Urutan tampil', type: 'number', min: 0, def: 1 },
-    { k: 'Pakai_Topping', label: 'Pilih topping', type: 'yn', on: 'Ya (box donat)' }, { k: 'Pakai_Ucapan', label: 'Tulisan ucapan', type: 'yn', on: 'Bisa ditambah ucapan' },
+    { k: 'Pakai_Topping', label: 'Isi box dari topping', type: 'yn', on: 'Ya = box donat + topping', hint: 'Box tanpa topping (mis. Roti Box) diisi dari produk Satuan di kategori yang sama — boleh sama atau campur.' }, { k: 'Pakai_Ucapan', label: 'Tulisan ucapan', type: 'yn', on: 'Bisa ditambah ucapan' },
     { k: 'Pakai_Opsi', label: 'Opsi minuman', type: 'yn', on: 'Suhu / gula / ekstra' }, STATUS_F,
     { k: 'Foto_URL', label: 'Foto produk', type: 'foto', full: true }
   ],
@@ -189,10 +189,9 @@ const DEF = {
     { k: 'Urutan', label: 'Urutan', type: 'number', def: 1 }, STATUS_F
   ],
   Paket_Box: [
-    { k: 'ID_Produk', label: 'Produk box', type: 'select', options: prodOpts('Box'), req: true }, { k: 'Isi', label: 'Isi (donat)', type: 'number', min: 1, req: true },
+    { k: 'ID_Produk', label: 'Produk box', type: 'select', options: prodOpts('Box'), req: true }, { k: 'Isi', label: 'Isi per box', type: 'number', min: 1, req: true, hint: 'Jumlah donat/roti di dalam satu box.' },
     { k: 'Harga_Jual', label: 'Harga per box (Rp)', type: 'number', min: 0, req: true },
-    { k: 'ID_Kemasan', label: 'Kemasan box', type: 'select', options: kemasanOpts('— isi biaya manual —'), hint: 'Pilih kotak sesuai isi. Harga kemasan diatur di Kalkulator HPP → Kemasan.' },
-    { k: 'Biaya_Kemasan', label: 'Biaya kemasan manual (Rp)', type: 'number', min: 0, hint: 'Hanya dipakai bila kemasan box tidak dipilih.' }, STATUS_F
+    { k: 'ID_Kemasan', label: 'Kemasan box', type: 'select', options: kemasanOpts('— tanpa kemasan —'), hint: 'Pilih kotak sesuai isi. Harga kemasan diatur di Kalkulator HPP → Kemasan.' }, STATUS_F
   ],
   Kemasan: [
     { k: 'Nama', label: 'Nama kemasan', req: true, full: true, hint: 'Contoh: Kotak donat isi 6, Plastik OPP roti, Mika bolu potong' },
@@ -259,7 +258,7 @@ const MenuPage = {
     const sub = (r) => ({
       Produk: () => kname(r.ID_Kategori) + ' · ' + r.Tipe_Jual + (r.Tipe_Jual === 'Satuan' ? ' · ' + rp(r.Harga_Jual) : '') + (r.ID_Kemasan && r.Tipe_Jual !== 'Box' ? ' · ' + HPP.kemNama(r.ID_Kemasan) : '') + (r.Pakai_Topping === 'Y' ? ' · topping' : '') + (r.Pakai_Ucapan === 'Y' ? ' · ucapan' : ''),
       Varian_Produk: () => pname(r.ID_Produk) + ' · ' + rp(r.Harga_Jual),
-      Paket_Box: () => pname(r.ID_Produk) + ' · ' + rp(r.Harga_Jual) + ' · ' + (r.ID_Kemasan ? HPP.kemNama(r.ID_Kemasan) : 'kemasan manual') + ' ' + rp(HPP.kemPaket(r)),
+      Paket_Box: () => pname(r.ID_Produk) + ' · ' + rp(r.Harga_Jual) + ' · ' + (r.ID_Kemasan ? HPP.kemNama(r.ID_Kemasan) + ' ' + rp(HPP.kemPaket(r)) : 'tanpa kemasan'),
       Topping: () => 'Biaya ' + rp(HPP.topping(r)) + '/donat',
       Add_On: () => rp(r.Harga_per_Keping) + '/keping · maks ' + r.Maks_Karakter + ' karakter',
       Kategori: () => O.list('produk').filter((p) => p.ID_Kategori === r.ID && p.Status !== 'Nonaktif').length + ' produk aktif',
@@ -290,7 +289,12 @@ const HppPage = {
   show() { this.render(); },
   items() {
     const P = O.list('produk').filter((p) => p.Status !== 'Nonaktif');
-    if (this.filter === 'Produk') return P.filter((p) => p.Tipe_Jual !== 'Varian').map((p) => { const h = HPP.produk(p) + HPP.kemProduk(p); return { tipe: 'Produk', id: p.ID, nama: p.Nama, kat: p.ID_Kategori, kem: HPP.kemProduk(p), kemNama: p.Tipe_Jual !== 'Box' ? HPP.kemNama(p.ID_Kemasan) : '', hpp: h, harga: p.Tipe_Jual === 'Satuan' ? num(p.Harga_Jual) : 0, box: p.Tipe_Jual === 'Box', unit: p.Tipe_Jual === 'Box' ? 'donat polos' : 'biji' }; });
+    if (this.filter === 'Produk') return P.filter((p) => p.Tipe_Jual !== 'Varian').map((p) => {
+      if (p.Tipe_Jual === 'Box' && p.Pakai_Topping !== 'Y') {            // Roti Box dsb: HPP dari produk isinya
+        const isi = P.filter((x) => x.ID_Kategori === p.ID_Kategori && x.Tipe_Jual === 'Satuan');
+        const avg = isi.length ? isi.reduce((t, x) => t + HPP.produk(x), 0) / isi.length : 0;
+        return { tipe: 'Produk', id: p.ID, nama: p.Nama, kat: p.ID_Kategori, hpp: avg, harga: 0, box: true, isiBox: isi, unit: 'isi (rata-rata)' };
+      } const h = HPP.produk(p) + HPP.kemProduk(p); return { tipe: 'Produk', id: p.ID, nama: p.Nama, kat: p.ID_Kategori, kem: HPP.kemProduk(p), kemNama: p.Tipe_Jual !== 'Box' ? HPP.kemNama(p.ID_Kemasan) : '', hpp: h, harga: p.Tipe_Jual === 'Satuan' ? num(p.Harga_Jual) : 0, box: p.Tipe_Jual === 'Box', unit: p.Tipe_Jual === 'Box' ? 'donat polos' : 'biji' }; });
     if (this.filter === 'Varian') return O.list('varian').filter((v) => v.Status !== 'Nonaktif').map((v) => { const p = P.find((x) => x.ID === v.ID_Produk) || {}; return { tipe: 'Varian', id: v.ID, nama: (p.Nama || '') + ' — ' + v.Nama_Varian, kat: p.ID_Kategori, kem: HPP.kemVarian(v), kemNama: HPP.kemNama(v.ID_Kemasan || p.ID_Kemasan), hpp: HPP.varian(v) + HPP.kemVarian(v), harga: num(v.Harga_Jual), unit: v.Nama_Varian }; });
     if (this.filter === 'Topping') return O.list('topping').filter((t) => t.Status !== 'Nonaktif').map((t) => ({ tipe: 'Topping', id: t.ID, nama: 'Topping ' + t.Nama, hpp: HPP.topping(t), harga: 0, unit: 'donat' }));
     return O.list('addon').filter((a) => a.Status !== 'Nonaktif').map((a) => ({ tipe: 'AddOn', id: a.ID, nama: a.Nama, hpp: HPP.addon(a), harga: num(a.Harga_per_Keping), unit: 'keping' }));
@@ -308,14 +312,31 @@ const HppPage = {
     const items = this.items();
     if (!this.sel || !items.find((i) => i.id === this.sel.id && i.tipe === this.sel.tipe)) this.sel = null;
     body.innerHTML = '<div class="split' + (this.sel ? ' detail-open' : '') + '" id="hsplit"><div class="split-list"><div class="pills wrap" style="margin-bottom:10px">' + ['Produk', 'Varian', 'Topping', 'Add-On'].map((f) => '<button class="pill' + (f === this.filter ? ' active' : '') + '" data-f="' + f + '">' + f + '</button>').join('') + '</div>' +
-      '<div class="list">' + (items.length ? items.map((i) => { const mg = HPP.margin(i.harga, i.hpp); return '<button class="li' + (this.sel && this.sel.id === i.id ? ' sel' : '') + '" data-i="' + esc(i.id) + '" style="text-align:left;width:100%"><div class="grow"><div class="t">' + esc(i.nama) + '</div><div class="s">HPP ' + rp(i.hpp) + ' / ' + esc(i.unit) + (HPP.rows(i.tipe, i.id).length ? '' : ' · <i>tanpa resep</i>') + '</div><div style="margin-top:4px">' + marginBadge(mg) + '</div></div>' + icon('chevron') + '</button>'; }).join('') : '<div class="empty">Belum ada item.</div>') + '</div></div>' +
+      '<div class="list">' + (items.length ? items.map((i) => { const mg = HPP.margin(i.harga, i.hpp); return '<button class="li' + (this.sel && this.sel.id === i.id ? ' sel' : '') + '" data-i="' + esc(i.id) + '" style="text-align:left;width:100%"><div class="grow"><div class="t">' + esc(i.nama) + '</div><div class="s">HPP ' + rp(i.hpp) + ' / ' + esc(i.unit) + (i.isiBox ? ' · dari produk isi' : HPP.rows(i.tipe, i.id).length ? '' : ' · <i>tanpa resep</i>') + '</div><div style="margin-top:4px">' + marginBadge(mg) + '</div></div>' + icon('chevron') + '</button>'; }).join('') : '<div class="empty">Belum ada item.</div>') + '</div></div>' +
       '<div class="split-detail" id="hdetail">' + (this.sel ? '' : '<div class="card card-pad empty">Pilih item di sebelah kiri untuk mengisi resep.</div>') + '</div></div>';
     $$('[data-f]', body).forEach((b) => b.onclick = () => { this.filter = b.dataset.f === 'Add-On' ? 'AddOn' : b.dataset.f; this.sel = null; this.render(); });
     $$('[data-f]', body).forEach((b) => b.classList.toggle('active', (b.dataset.f === 'Add-On' ? 'AddOn' : b.dataset.f) === this.filter));
     $$('[data-i]', body).forEach((b) => b.onclick = () => { this.sel = items.find((i) => i.id === b.dataset.i); this.render(); });
     if (this.sel) this.detail(this.sel);
   },
+  detailIsiBox(item) {
+    const el = $('#hdetail'); let target = 40;
+    const pakets = O.list('paket').filter((b) => b.ID_Produk === item.id && b.Status !== 'Nonaktif').sort((a, b) => num(a.Isi) - num(b.Isi));
+    const paint = () => {
+      el.innerHTML = '<div class="card card-pad"><button class="btn btn-ghost btn-sm show-m" id="hback" style="margin:-6px 0 6px -8px">' + icon('back', 'ico-sm') + 'Daftar</button><h3 style="font-size:24px">' + esc(item.nama) + '</h3>' +
+        '<p class="muted small" style="margin:6px 0 12px">Box ini diisi produk satuan (boleh sama atau campur), jadi tidak perlu resep sendiri. HPP saat transaksi = jumlah HPP tiap isi yang dipilih + kemasan box. Di bawah ini perkiraan memakai rata-rata isi.</p>' +
+        '<div class="res-card"><div class="label-up" style="margin-bottom:6px">HPP produk isi</div>' + (item.isiBox.length ? item.isiBox.map((x) => '<div class="sumline"><span>' + esc(x.Nama) + '</span><span>' + rp(HPP.produk(x)) + '</span></div>').join('') + '<div class="sumline" style="border-top:1px dashed var(--border-d);margin-top:6px;padding-top:6px"><b>Rata-rata</b><b>' + rp(item.hpp) + '</b></div>' : '<div class="muted">Belum ada produk Satuan di kategori ini.</div>') + '</div>' +
+        '<div class="card card-pad" style="margin-top:12px"><div class="row between"><span class="flabel">Target margin</span><b>' + target + '%</b></div><input type="range" min="5" max="80" id="hrange2" value="' + target + '" aria-label="Target margin">' +
+        (pakets.length ? '<div class="tbl-wrap" style="margin-top:10px"><table class="tbl boxsim"><tr><th>Box</th><th class="r">Harga</th><th class="r">HPP*</th><th class="r">Margin</th><th class="r">Harga saran</th></tr>' +
+          pakets.map((b) => { const h = item.hpp * num(b.Isi) + HPP.kemPaket(b); return '<tr><td class="nw b-isi">Box isi ' + b.Isi + '</td><td class="r" data-l="Harga">' + rp(b.Harga_Jual) + '</td><td class="r" data-l="HPP*">' + rp(h) + '</td><td class="r b-mg">' + marginBadge(HPP.margin(b.Harga_Jual, h)) + '</td><td class="r" data-l="Harga saran">' + rp(Math.ceil(h / (1 - target / 100) / 500) * 500) + '</td></tr>'; }).join('') +
+          '</table></div><div class="hint">*HPP box = rata-rata HPP isi × jumlah isi + kemasan box.</div>' : '<div class="hint" style="margin-top:8px">Belum ada paket box. Tambahkan di Kelola Menu → Paket Box.</div>') + '</div></div>';
+      $('#hrange2', el).oninput = (e) => { target = num(e.target.value); paint(); };
+      const back = $('#hback', el); if (back) back.onclick = () => { this.sel = null; this.render(); };
+    };
+    paint();
+  },
   detail(item) {
+    if (item.isiBox) return this.detailIsiBox(item);
     const el = $('#hdetail'), unit = HPP.unit(), bahan = O.list('bahan').filter((b) => b.Status !== 'Nonaktif');
     const st = { hasil: HPP.hasil(item.tipe, item.id), rows: HPP.rows(item.tipe, item.id).map((r) => ({ ID_Bahan: r.ID_Bahan, Takaran: r.Takaran })), target: 40 };
     if (!st.rows.length) st.rows.push({ ID_Bahan: '', Takaran: '' });
@@ -599,8 +620,8 @@ const Akun = {
     if (App.isOwner && App.owner) {
       const s = App.owner.pengaturan || {};
       html += sec('Identitas usaha', '<div class="grid2">' + fieldHtml({ k: 'Nama_Usaha', label: 'Nama usaha', req: true, max: 40 }, s.Nama_Usaha) + fieldHtml({ k: 'Tagline', label: 'Tagline (opsional)', max: 60 }, s.Tagline) + fieldHtml({ k: 'Alamat', label: 'Alamat' }, s.Alamat) + fieldHtml({ k: 'No_WA', label: 'No. WhatsApp' }, s.No_WA) + '</div>' +
-        '<div class="row wrap" style="margin-top:16px;align-items:flex-start;gap:16px"><div><span class="flabel">Logo usaha</span><div style="width:96px;height:96px;border-radius:16px;overflow:hidden;background:var(--maroon);display:grid;place-items:center;margin-top:6px" id="alogo">' + (App.setting('Logo') ? '<img src="' + App.setting('Logo') + '" style="width:100%;height:100%;object-fit:cover" alt="Logo usaha">' : '<span style="font-family:var(--serif);font-size:44px;color:#F3E6CC">' + esc((s.Nama_Usaha || 'K')[0]) + '</span>') + '</div></div>' +
-        '<div class="grow" style="min-width:220px"><div class="row wrap"><label class="btn btn-outline btn-sm">' + icon('upload', 'ico-sm') + 'Unggah logo<input type="file" accept="image/png,image/jpeg,image/webp" id="alogof" hidden></label>' + (App.setting('Logo') ? '<button class="btn btn-ghost btn-sm" id="alogodel">Hapus logo</button>' : '') + '</div><div class="hint" style="margin-top:6px">PNG/JPG/WebP maks. 2 MB, disarankan persegi ≥ 512×512 px. Kesh otomatis membuat versi warna (aplikasi & laporan) dan versi hitam-putih (struk).</div></div></div>' +
+        '<div class="row wrap" style="margin-top:16px;align-items:flex-start;gap:16px"><div><span class="flabel">Logo usaha</span><div style="width:96px;height:96px;border-radius:16px;overflow:hidden;background:' + (App.setting('Logo') ? '#FBF4E6;border:1px solid var(--border)' : 'var(--maroon)') + ';display:grid;place-items:center;margin-top:6px" id="alogo">' + (App.setting('Logo') ? '<img src="' + App.setting('Logo') + '" style="width:100%;height:100%;object-fit:contain" alt="Logo usaha">' : '<span style="font-family:var(--serif);font-size:44px;color:#F3E6CC">' + esc((s.Nama_Usaha || 'K')[0]) + '</span>') + '</div></div>' +
+        '<div class="grow" style="min-width:220px"><div class="row wrap"><label class="btn btn-outline btn-sm">' + icon('upload', 'ico-sm') + 'Unggah logo<input type="file" accept="image/png,image/jpeg,image/webp" id="alogof" hidden></label>' + (App.setting('Logo') ? '<button class="btn btn-ghost btn-sm" id="alogodel">Hapus logo</button>' : '') + '</div><div class="hint" style="margin-top:6px">PNG/JPG/WebP maks. 2 MB. Ukuran otomatis 1:1 tanpa terpotong; PNG transparan tetap transparan. Kesh otomatis membuat versi warna (aplikasi & laporan) dan versi hitam-putih (struk).</div></div></div>' +
         '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-primary" id="aident" data-busy=" Menyimpan…">Simpan identitas</button></div>');
       html += sec('Struk & laporan', '<div class="grid2">' + fieldHtml({ k: 'Catatan_Struk', label: 'Catatan kaki struk' }, s.Catatan_Struk) + fieldHtml({ k: 'Lebar_Kertas', label: 'Lebar kertas', type: 'select', options: [['58', '58 mm'], ['80', '80 mm']] }, s.Lebar_Kertas) +
         fieldHtml({ k: 'Margin_Min', label: 'Batas margin minimum (%)', type: 'number', min: 0 }, s.Margin_Min) + fieldHtml({ k: 'Email_Ringkasan', label: 'Email ringkasan harian (21.00)', hint: 'Kosongkan = email pemilik Apps Script' }, s.Email_Ringkasan) + '</div>' +
@@ -660,20 +681,40 @@ const Akun = {
     if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return toast('Format harus PNG, JPG, atau WebP.', 'error');
     if (file.size > 2 * 1024 * 1024) return toast('Ukuran logo maksimal 2 MB.', 'error');
     let img; try { img = await fileToImage(file); } catch (e) { return toast(e.message, 'error'); }
-    let fit = 'crop';
+    // Logo selalu UTUH di dalam persegi 1:1 (tidak ada bagian terpotong).
+    // PNG/WebP transparan tetap transparan; JPG diberi latar putih.
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const probe = document.createElement('canvas'); probe.width = Math.min(w, 200); probe.height = Math.max(1, Math.round(h * probe.width / w));
+    probe.getContext('2d').drawImage(img, 0, 0, probe.width, probe.height);
+    const px = probe.getContext('2d').getImageData(0, 0, probe.width, probe.height).data;
+    let transparan = false; for (let i = 3; i < px.length; i += 4) if (px[i] < 250) { transparan = true; break; }
+    const draw = (size) => {
+      const c = document.createElement('canvas'); c.width = c.height = size;
+      const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+      if (!transparan) { g.fillStyle = '#fff'; g.fillRect(0, 0, size, size); }
+      const k = (size * 0.92) / Math.max(w, h);                    // ruang tepi 4% agar tidak mepet
+      g.drawImage(img, (size - w * k) / 2, (size - h * k) / 2, w * k, h * k);
+      return c;
+    };
     const make = () => {
-      let c;
-      if (fit === 'crop') c = squareCanvas(img, 256);
-      else { c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256); const w = img.naturalWidth, h = img.naturalHeight, k = 232 / Math.max(w, h); g.drawImage(img, (256 - w * k) / 2, (256 - h * k) / 2, w * k, h * k); }
-      let logo = c.toDataURL('image/png'); if (logo.length > 45000) logo = c.toDataURL('image/webp', 0.85); if (logo.length > 45000) logo = c.toDataURL('image/jpeg', 0.82);
-      const mono = toMonoCanvas(c, 256).toDataURL('image/png');
+      let c, logo = '';
+      for (const size of [256, 220, 180, 150]) {
+        c = draw(size);
+        logo = c.toDataURL('image/png');
+        if (logo.length > 45000) { const wp = c.toDataURL('image/webp', 0.9); if (wp.startsWith('data:image/webp') && wp.length < logo.length) logo = wp; }
+        if (logo.length > 45000 && !transparan) logo = c.toDataURL('image/jpeg', 0.85);
+        if (logo.length <= 45000) break;
+      }
+      const mono = toMonoCanvas(draw(256), 256).toDataURL('image/png');
       return { logo, mono };
     };
-    const m = Modal.open({ title: 'Pratinjau logo', cls: 'wide', body: '<div class="seg" id="lfit" style="grid-template-columns:1fr 1fr;max-width:360px"><button class="on" data-f="crop">Potong persegi</button><button data-f="fit">Utuh (latar putih)</button></div><div class="row wrap" style="gap:20px;margin-top:16px;align-items:flex-start" id="lprev"></div>', foot: '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" id="lsave" data-busy=" Mengunggah…">Simpan logo</button>' });
-    let out = make();
-    const paint = () => { $('#lprev', m).innerHTML = '<div><div class="label-up">Aplikasi</div><div style="width:120px;height:120px;border-radius:24px;overflow:hidden;margin-top:6px;box-shadow:var(--shadow)"><img src="' + out.logo + '" style="width:100%;height:100%"></div></div><div><div class="label-up">Struk (hitam-putih)</div><div style="background:#fff;padding:10px;margin-top:6px;box-shadow:var(--shadow);width:200px;text-align:center;font:11px \'Courier New\',monospace"><img src="' + out.mono + '" style="width:110px"><div style="font-weight:700">' + esc(App.setting('Nama_Usaha', '').toUpperCase()) + '</div><div>' + esc(App.setting('Tagline', '')) + '</div><div>--------------------</div></div></div>'; };
-    paint();
-    $$('#lfit button', m).forEach((b) => b.onclick = () => { fit = b.dataset.f; $$('#lfit button', m).forEach((x) => x.classList.toggle('on', x === b)); out = make(); paint(); });
+    const chk = 'background-image:linear-gradient(45deg,#e6dccb 25%,transparent 25%),linear-gradient(-45deg,#e6dccb 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e6dccb 75%),linear-gradient(-45deg,transparent 75%,#e6dccb 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0;background-color:#fff';
+    const m = Modal.open({ title: 'Pratinjau logo', cls: 'wide', body: '<p class="muted small" style="margin:0 0 8px">Logo otomatis disesuaikan ke ukuran 1:1 tanpa terpotong' + (transparan ? ', latar transparan dipertahankan' : '') + '.</p><div class="row wrap" style="gap:20px;margin-top:8px;align-items:flex-start" id="lprev"></div>', foot: '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" id="lsave" data-busy=" Mengunggah…">Simpan logo</button>' });
+    const out = make();
+    $('#lprev', m).innerHTML =
+      '<div><div class="label-up">Ukuran 1:1' + (transparan ? ' (transparan)' : '') + '</div><div style="width:120px;height:120px;margin-top:6px;border-radius:12px;box-shadow:var(--shadow);' + (transparan ? chk : '') + '"><img src="' + out.logo + '" style="width:100%;height:100%;display:block"></div></div>' +
+      '<div><div class="label-up">Di aplikasi</div><div class="brand-mark has-logo" style="width:72px;height:72px;border-radius:16px;margin-top:6px"><img src="' + out.logo + '" alt=""></div></div>' +
+      '<div><div class="label-up">Struk (hitam-putih)</div><div style="background:#fff;padding:10px;margin-top:6px;box-shadow:var(--shadow);width:200px;text-align:center;font:11px \'Courier New\',monospace"><img src="' + out.mono + '" style="width:110px"><div style="font-weight:700">' + esc(App.setting('Nama_Usaha', '').toUpperCase()) + '</div><div>' + esc(App.setting('Tagline', '')) + '</div><div>--------------------</div></div></div>';
     $('#lsave', m).onclick = () => busy($('#lsave', m), async () => {
       if (out.logo.length > 48000 || out.mono.length > 48000) return toast('Logo terlalu rumit untuk disimpan. Coba gambar yang lebih sederhana.', 'error');
       const r = await api('uploadLogo', { logo: out.logo, logoStruk: out.mono });

@@ -130,7 +130,7 @@ const Kasir = {
     if (!list.length) { g.innerHTML = '<div class="empty" style="grid-column:1/-1">' + icon('search') + '<div>Produk tidak ditemukan.</div></div>'; return; }
     g.innerHTML = list.map((p) => {
       const harga = M.hargaMulai(p), mulai = p.Tipe_Jual === 'Box' || (p.Tipe_Jual === 'Varian' && M.varianOf(p.ID).length > 1);
-      const tag = p.Tipe_Jual === 'Box' && p.Pakai_Topping === 'Y' ? '<span class="tag">Pilih topping</span>' : (p.Tipe_Jual === 'Varian' ? '<span class="tag">Pilih varian</span>' : '');
+      const tag = p.Tipe_Jual === 'Box' ? '<span class="tag">' + (p.Pakai_Topping === 'Y' ? 'Pilih topping' : 'Pilih isi') + '</span>' : (p.Tipe_Jual === 'Varian' ? '<span class="tag">Pilih varian</span>' : '');
       const habis = (p.Tipe_Jual === 'Box' && !M.paketOf(p.ID).length) || (p.Tipe_Jual === 'Varian' && !M.varianOf(p.ID).length);
       return '<button class="prod' + (habis ? ' off' : '') + '" data-p="' + esc(p.ID) + '"><div class="ph">' + prodImg(p) + '</div>' + tag + '<div class="nm">' + esc(p.Nama) + '</div><div class="pr">' + (mulai ? '<span class="muted small" style="font-weight:500">mulai </span>' : '') + rp(harga) + '</div></button>';
     }).join('');
@@ -216,10 +216,17 @@ async function ownerPinCheck() {
 // ---------------------------------------------------------------- dialog Box + topping + ucapan
 const BoxDialog = {
   open(p, edit) {
-    const pakets = M.paketOf(p.ID), tops = M.toppings(), add = M.addonUcapan();
+    const pakets = M.paketOf(p.ID), add = M.addonUcapan();
+    // Isi box: topping (donat) ATAU produk satuan di kategori yang sama (mis. roti box isi sama/campur)
+    const pakeTopping = p.Pakai_Topping === 'Y';
+    const tops = pakeTopping
+      ? M.toppings().map((t) => ({ ID: t.ID, Nama: t.Nama, img: topImg(t) }))
+      : M.list('produk').filter((x) => x.ID_Kategori === p.ID_Kategori && x.Tipe_Jual === 'Satuan' && x.ID !== p.ID).sort((a, b) => num(a.Urutan) - num(b.Urutan))
+        .map((x) => ({ ID: x.ID, Nama: x.Nama, img: '<span class="swatch has-img">' + prodImg(x) + '</span>' }));
+    const labelIsi = pakeTopping ? 'topping' : 'isi';
     const st = {
       paket: edit ? pakets.find((b) => b.ID === edit.paketId) || pakets[0] : (pakets.find((b) => num(b.Isi) === 6) || pakets[0]),
-      top: edit ? Object.assign({}, edit.topping) : {},
+      top: edit ? Object.assign({}, pakeTopping ? edit.topping : edit.isiProduk) : {},
       ucapanOn: !!(edit && edit.ucapan), ucapan: edit ? edit.ucapan || '' : '', keping: edit ? edit.keping || 1 : 1, kepingManual: !!edit, qty: edit ? edit.qty : 1
     };
     const isi = () => num(st.paket ? st.paket.Isi : 0);
@@ -228,17 +235,18 @@ const BoxDialog = {
     const autoKeping = () => Math.max(1, Math.ceil(st.ucapan.trim().length / maxC()));
     const price = () => num(st.paket && st.paket.Harga_Jual) + (st.ucapanOn && st.ucapan.trim() && add ? st.keping * num(add.Harga_per_Keping) : 0);
     const m = Modal.open({
-      cls: 'wide', head: '<div class="modal-head"><div class="ph" style="width:52px;height:52px;border-radius:50%;overflow:hidden;background:var(--paper);display:grid;place-items:center;flex:none">' + prodImg(p) + '</div><div class="grow"><h3>' + esc(p.Nama) + '</h3><div class="muted small">Atur isi box dan topping</div></div><button class="icon-btn" data-close aria-label="Tutup">' + icon('x') + '</button></div>',
+      cls: 'wide', head: '<div class="modal-head"><div class="ph" style="width:52px;height:52px;border-radius:50%;overflow:hidden;background:var(--paper);display:grid;place-items:center;flex:none">' + prodImg(p) + '</div><div class="grow"><h3>' + esc(p.Nama) + '</h3><div class="muted small">' + (pakeTopping ? 'Atur isi box dan topping' : 'Pilih isi box — boleh sama atau campur') + '</div></div><button class="icon-btn" data-close aria-label="Tutup">' + icon('x') + '</button></div>',
       body: '<div id="bx"></div>', foot: '<div style="width:100%"><div class="row" style="gap:10px"><button class="btn btn-outline" data-close style="flex:0 0 auto">Batal</button><button class="btn btn-primary grow" id="badd"></button></div><div id="bhint" class="hint" style="text-align:right;margin-top:6px"></div></div>'
     });
     const render = () => {
       const n = isi(), f = filled(), full = n > 0 && f === n;
       $('#bx', m).innerHTML =
         '<div class="sec-label">1 • Pilih isi box</div><div class="tiles">' + pakets.map((b) => '<button class="tile' + (st.paket && b.ID === st.paket.ID ? ' on' : '') + '" data-pk="' + b.ID + '"><b>Isi ' + esc(b.Isi) + '</b><span>' + rp(b.Harga_Jual) + '</span></button>').join('') + '</div>' +
-        (p.Pakai_Topping === 'Y' ? '<div class="sec-label">2 • Pilih topping <button class="pill" style="min-height:34px;text-transform:none;letter-spacing:0" id="bsatu">Satu rasa untuk semua</button></div>' +
+        (!tops.length && !pakeTopping ? '<div class="notice" style="margin-top:14px">' + icon('info') + '<div>Belum ada produk <b>satuan</b> aktif di kategori ini untuk mengisi box. Tambahkan di Kelola Menu.</div></div>' : '') +
+        (tops.length ? '<div class="sec-label">2 • Pilih ' + (pakeTopping ? 'topping' : 'isi box') + ' <button class="pill" style="min-height:34px;text-transform:none;letter-spacing:0" id="bsatu">' + (pakeTopping ? 'Satu rasa untuk semua' : 'Semua isi sama') + '</button></div>' +
           '<div class="row between small" style="margin-bottom:6px"><b style="color:' + (full ? 'var(--ok)' : 'var(--maroon)') + '">' + f + ' / ' + n + ' terisi' + (full ? ' ✓' : '') + '</b><span class="muted">' + (f < n ? 'Tambah ' + (n - f) + ' lagi' : f > n ? 'Kelebihan ' + (f - n) : '') + '</span></div>' +
           '<div class="progress' + (full ? ' full' : '') + '" style="margin-bottom:12px"><i style="width:' + (n ? Math.min(100, f / n * 100) : 0) + '%"></i></div>' +
-          '<div class="tops">' + tops.map((t) => { const c = st.top[t.ID] || 0; return '<div class="top' + (c ? ' on' : '') + '">' + topImg(t) + '<span class="nm">' + esc(t.Nama) + '</span><div class="step"><button data-tm="' + t.ID + '" aria-label="Kurangi ' + esc(t.Nama) + '"' + (c ? '' : ' disabled style="opacity:.35"') + '>' + icon('minus', 'ico-sm') + '</button><span>' + c + '</span><button data-tp="' + t.ID + '" aria-label="Tambah ' + esc(t.Nama) + '"' + (f >= n ? ' disabled style="opacity:.35"' : '') + '>' + icon('plus', 'ico-sm') + '</button></div></div>'; }).join('') + '</div>' : '') +
+          '<div class="tops">' + tops.map((t) => { const c = st.top[t.ID] || 0; return '<div class="top' + (c ? ' on' : '') + '">' + t.img + '<span class="nm">' + esc(t.Nama) + '</span><div class="step"><button data-tm="' + t.ID + '" aria-label="Kurangi ' + esc(t.Nama) + '"' + (c ? '' : ' disabled style="opacity:.35"') + '>' + icon('minus', 'ico-sm') + '</button><span>' + c + '</span><button data-tp="' + t.ID + '" aria-label="Tambah ' + esc(t.Nama) + '"' + (f >= n ? ' disabled style="opacity:.35"' : '') + '>' + icon('plus', 'ico-sm') + '</button></div></div>'; }).join('') + '</div>' : '') +
         (p.Pakai_Ucapan === 'Y' && add ? '<div class="sec-label">3 • Tulisan ucapan <label class="switch"><input type="checkbox" id="bucon"' + (st.ucapanOn ? ' checked' : '') + ' aria-label="Tambah tulisan ucapan"><span></span></label></div>' +
           (st.ucapanOn ? '<div class="field"><input class="input" id="buc" maxlength="60" placeholder="Contoh: HBD Sinta" value="' + esc(st.ucapan) + '"><div class="row between hint"><span>Maks ' + maxC() + ' karakter per keping coklat</span><span id="bucn">' + st.ucapan.length + '/60</span></div></div>' +
             '<div class="row between" style="margin-top:10px"><div><div class="flabel">Jumlah keping coklat</div><div class="hint">' + rp(add.Harga_per_Keping) + '/keping</div></div><div class="step"><button id="bkm" aria-label="Kurangi keping">' + icon('minus', 'ico-sm') + '</button><span id="bkn">' + st.keping + '</span><button id="bkp" aria-label="Tambah keping">' + icon('plus', 'ico-sm') + '</button></div></div>' +
@@ -247,11 +255,11 @@ const BoxDialog = {
         '<div class="summary"><div class="sumline"><span>Box isi ' + n + '</span><span>' + rp(st.paket && st.paket.Harga_Jual) + '</span></div>' +
         (st.ucapanOn && st.ucapan.trim() ? '<div class="sumline"><span>Tulisan ucapan × ' + st.keping + '</span><span>' + rp(st.keping * num(add.Harga_per_Keping)) + '</span></div>' : '') +
         '<div class="tot"><span>Total item' + (st.qty > 1 ? ' (' + st.qty + ' box)' : '') + '</span><b>' + rp(price() * st.qty) + '</b></div></div>';
-      const ok = p.Pakai_Topping !== 'Y' || full;
+      const ok = tops.length > 0 && full;
       const ucOk = !st.ucapanOn || st.ucapan.trim();
       const b = $('#badd', m); b.disabled = !(ok && ucOk && st.paket);
       b.textContent = (edit ? 'Simpan perubahan — ' : 'Tambah ke pesanan — ') + rp(price() * st.qty);
-      $('#bhint', m).textContent = !ok ? 'Lengkapi ' + n + ' topping dulu' : !ucOk ? 'Ketik tulisan ucapan atau matikan pilihan ucapan' : '';
+      $('#bhint', m).textContent = !ok ? 'Lengkapi ' + n + ' ' + labelIsi + ' dulu' : !ucOk ? 'Ketik tulisan ucapan atau matikan pilihan ucapan' : '';
       bind();
     };
     const bind = () => {
@@ -259,7 +267,7 @@ const BoxDialog = {
       $$('[data-tp]', m).forEach((b) => b.onclick = () => { if (filled() < isi()) { st.top[b.dataset.tp] = (st.top[b.dataset.tp] || 0) + 1; render(); } });
       $$('[data-tm]', m).forEach((b) => b.onclick = () => { st.top[b.dataset.tm] = Math.max(0, (st.top[b.dataset.tm] || 0) - 1); render(); });
       const satu = $('#bsatu', m); if (satu) satu.onclick = async () => {
-        const pm = Modal.open({ title: 'Satu rasa untuk semua', body: '<div class="tops">' + tops.map((t) => '<button class="top" data-one="' + t.ID + '" style="cursor:pointer">' + topImg(t) + '<span class="nm">' + esc(t.Nama) + '</span></button>').join('') + '</div>' });
+        const pm = Modal.open({ title: pakeTopping ? 'Satu rasa untuk semua' : 'Semua isi sama', body: '<div class="tops">' + tops.map((t) => '<button class="top" data-one="' + t.ID + '" style="cursor:pointer">' + t.img + '<span class="nm">' + esc(t.Nama) + '</span></button>').join('') + '</div>' });
         $$('[data-one]', pm).forEach((b) => b.onclick = () => { st.top = {}; st.top[b.dataset.one] = isi(); pm.close(); render(); });
       };
       const on = $('#bucon', m); if (on) on.onchange = () => { st.ucapanOn = on.checked; render(); if (on.checked) setTimeout(() => $('#buc', m) && $('#buc', m).focus(), 30); };
@@ -276,7 +284,9 @@ const BoxDialog = {
       const harga = price();
       const it = {
         produkId: p.ID, nama: p.Nama, kategoriId: p.ID_Kategori, tipe: 'Box', paketId: st.paket.ID, isi: num(st.paket.Isi),
-        topping: Object.fromEntries(Object.entries(st.top).filter(([, v]) => v > 0)), toppingText: topText,
+        topping: pakeTopping ? Object.fromEntries(Object.entries(st.top).filter(([, v]) => v > 0)) : {}, toppingText: topText,
+        isiProduk: pakeTopping ? {} : Object.fromEntries(Object.entries(st.top).filter(([, v]) => v > 0)),
+        isiNama: pakeTopping ? {} : Object.fromEntries(tops.filter((t) => st.top[t.ID]).map((t) => [t.Nama, st.top[t.ID]])),
         addonId: uc && add ? add.ID : '', addonNama: uc && add ? add.Nama : '', ucapan: uc, keping: uc ? st.keping : 0,
         harga, qty: st.qty, subtotal: harga * st.qty
       };
@@ -382,7 +392,7 @@ const PayDialog = {
     const trx = {
       clientId: uuid(), nota: await nextNota(), waktu: now.toISOString(), tgl: ymd(now),
       kasir: App.user.username, kasirNama: App.user.nama, perangkat: (App.session.device && App.session.device.kode) || '',
-      items: Cart.items.map((it) => ({ produkId: it.produkId, nama: it.nama, kategoriId: it.kategoriId, tipe: it.tipe, paketId: it.paketId || '', isi: it.isi || '', topping: it.topping || {}, toppingText: it.toppingText || '', varianId: it.varianId || '', varianNama: it.varianNama || '', opsi: it.opsi || [], opsiText: it.opsiText || '', addonId: it.addonId || '', addonNama: it.addonNama || '', ucapan: it.ucapan || '', keping: it.keping || 0, qty: it.qty, harga: it.harga, subtotal: it.subtotal })),
+      items: Cart.items.map((it) => ({ produkId: it.produkId, nama: it.nama, kategoriId: it.kategoriId, tipe: it.tipe, paketId: it.paketId || '', isi: it.isi || '', topping: it.topping || {}, isiProduk: it.isiProduk || {}, isiNama: it.isiNama || {}, toppingText: it.toppingText || '', varianId: it.varianId || '', varianNama: it.varianNama || '', opsi: it.opsi || [], opsiText: it.opsiText || '', addonId: it.addonId || '', addonNama: it.addonNama || '', ucapan: it.ucapan || '', keping: it.keping || 0, qty: it.qty, harga: it.harga, subtotal: it.subtotal })),
       subtotal: t.sub, promoId: t.best ? t.best.promo.ID : '', promoNama: t.nama, diskon: t.diskon, total: t.total,
       metode, diterima, kembalian: metode === 'Tunai' ? diterima - t.total : 0, status: 'Selesai', sync: 'Lokal'
     };

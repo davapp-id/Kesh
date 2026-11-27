@@ -11,7 +11,7 @@ const SESSION_HOURS = 12;          // minta PIN lagi setelah 12 jam
 
 function brandMark() {
   const logo = App.setting('Logo');
-  return '<span class="brand-mark">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : KESH_MARK) + '</span>';
+  return '<span class="brand-mark' + (logo ? ' has-logo' : '') + '">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : KESH_MARK) + '</span>';
 }
 
 // ---------------------------------------------------------------- akun tersimpan (untuk login offline)
@@ -45,7 +45,7 @@ function showLogin(msg) {
   const v = $('#view-login'); v.hidden = false;
   const nama = App.setting('Nama_Usaha', 'Teras Visena'), logo = App.setting('Logo');
   v.innerHTML = '<main class="login"><div class="card login-card"><div class="ornament" aria-hidden="true"><i></i></div>' +
-    '<div class="login-logo">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : KESH_MARK) + '</div>' +
+    '<div class="login-logo' + (logo ? ' has-logo' : '') + '">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : KESH_MARK) + '</div>' +
     '<h1>Kesh</h1><div class="ribbon">' + esc(nama) + '</div><p class="tagline">' + esc(App.setting('Tagline', 'Lembut, wangi, nikmat di setiap gigitan')) + '</p>' +
     '<form id="lf" novalidate><div class="field"><label for="lu">Username</label><input class="input" id="lu" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>' +
     '<div class="field"><label for="lp">PIN</label><div style="position:relative"><div class="pinboxes" id="lpb">' + '<span></span>'.repeat(6) + '</div><input id="lp" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" aria-label="PIN 6 digit" style="position:absolute;inset:0;opacity:0;width:100%"></div></div>' +
