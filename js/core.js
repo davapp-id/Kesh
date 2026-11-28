@@ -62,7 +62,14 @@ const ICONS = {
   cup: '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z"/><path d="M6 2v2M10 2v2M14 2v2"/>',
   box: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
   backspace: '<path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="M18 9l-6 6M12 9l6 6"/>',
-  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>'
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
+  pesanan: '<path d="M6 7h12l1 13H5L6 7z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/>',
+  map: '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  antar: '<circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="M8.5 17h7M3 6h9v8M12 9h4l3 4v4"/>',
+  store: '<path d="M4 10v10h16V10"/><path d="M3 10l2-6h14l2 6"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M10 20v-5h4v5"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
 };
 const icon = (name, cls = 'ico') => '<svg class="' + cls + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
 
@@ -129,12 +136,12 @@ const App = {
   get isOwner() { return !!(this.session && this.session.user.role === 'owner'); },
   get user() { return this.session ? this.session.user : null; },
   setting(k, d = '') { const s = (this.menu && this.menu.pengaturan) || {}; return s[k] !== undefined && s[k] !== '' ? s[k] : d; },
-  hooks: { status: () => {}, menuChanged: () => {}, ownerChanged: () => {}, sessionExpired: () => {} }
+  hooks: { status: () => {}, menuChanged: () => {}, ownerChanged: () => {}, sessionExpired: () => {}, po: () => {} }
 };
 const deviceId = (() => { let id = localStorage.getItem('kesh:deviceId'); if (!id) { id = uuid(); localStorage.setItem('kesh:deviceId', id); } return id; })();
 
 // ---------------------------------------------------------------- API (fetch ke GAS)
-const READ_ACTIONS = /^(bootstrap|riwayat|detailNota|laporan|log|cekPinOwner)$/;
+const READ_ACTIONS = /^(bootstrap|riwayat|detailNota|laporan|log|cekPinOwner|pesananPing|pesananList|buktiBayar)$/;
 async function apiOnce(action, data, timeout, reqId) {
   const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), timeout), t0 = performance.now();
   try {
@@ -203,6 +210,7 @@ const Sync = {
         const aksi = batch.filter((x) => x.kind === 'aksi').map((x) => Object.assign({ id: x.id }, x.payload));
         const res = await api('sync', { trx, aksi, deviceKode: App.session.device && App.session.device.kode }, { reqId: 'sync-' + batch.map((x) => x.id).join('|').slice(0, 80) + '-' + batch.length });
         if (!res.success) throw new Error(res.message || 'Gagal mengirim');
+        if (res.data.pembeli) Pembeli.server(res.data.pembeli);
         for (const x of batch) {
           const r = x.kind === 'trx' ? res.data.trx[x.id] : res.data.aksi[x.id];
           if (r === 'ok' || r === 'dup') {
@@ -270,10 +278,10 @@ const Modal = {
       m.querySelector('[data-ok]').onclick = () => { v = true; m.close(); };
     });
   },
-  prompt(title, label, { value = '', placeholder = '', ok = 'Simpan', textarea = false } = {}) {
+  prompt(title, label, { value = '', placeholder = '', ok = 'Simpan', textarea = false, type = 'text' } = {}) {
     return new Promise((res) => {
       let v = null;
-      const inp = textarea ? '<textarea class="input" id="pv" placeholder="' + esc(placeholder) + '" autofocus>' + esc(value) + '</textarea>' : '<input class="input" id="pv" value="' + esc(value) + '" placeholder="' + esc(placeholder) + '" autofocus>';
+      const inp = textarea ? '<textarea class="input" id="pv" placeholder="' + esc(placeholder) + '" autofocus>' + esc(value) + '</textarea>' : '<input class="input" id="pv"' + (type === 'number' ? ' type="number" inputmode="numeric" min="0"' : '') + ' value="' + esc(value) + '" placeholder="' + esc(placeholder) + '" autofocus>';
       const m = this.open({ title, body: '<div class="field"><label for="pv">' + esc(label) + '</label>' + inp + '</div>', foot: '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" data-ok>' + esc(ok) + '</button>', onClose: () => res(v) });
       m.querySelector('[data-ok]').onclick = () => { v = m.querySelector('#pv').value.trim(); m.close(); };
     });
@@ -361,6 +369,8 @@ async function applyBoot(boot) {
     App.menuAt = Date.now();
     const c = await DB.get('menu'); if (c) { c.at = App.menuAt; await DB.set('menu', c); }
   }
+  if (boot.pembeli) Pembeli.server(boot.pembeli);
+  if (boot.po) App.hooks.po(boot.po);
   if (boot.owner && App.isOwner) { App.owner = boot.owner; }
   if (App.owner && App.isOwner && (boot.owner || boot.pending)) {
     App.owner.pending = boot.pending || App.owner.pending || [];
@@ -417,6 +427,16 @@ function toMonoCanvas(img, width) {
   g.putImageData(d, 0, 0);
   return c;
 }
+
+// ---------------------------------------------------------------- nama pembeli default: "Pembeli N" (urutan pembeli hari itu)
+// N = jumlah transaksi hari ini (dari server saat sinkron terakhir, atau hitungan perangkat bila lebih besar) + 1
+const Pembeli = {
+  _s: null,
+  async load() { if (!this._s) this._s = (await DB.get('pembeliSeq')) || { day: '', n: 0, srv: 0 }; if (this._s.day !== ymd()) this._s = { day: ymd(), n: 0, srv: 0 }; return this._s; },
+  async preview() { const s = await this.load(); return 'Pembeli ' + (Math.max(s.n, s.srv) + 1); },
+  async take() { const s = await this.load(); s.n = Math.max(s.n, s.srv) + 1; await DB.set('pembeliSeq', s); return 'Pembeli ' + s.n; },
+  async server(p) { if (!p || p.tgl !== ymd()) return; const s = await this.load(); s.srv = Math.max(s.srv, num(p.n)); await DB.set('pembeliSeq', s); }
+};
 
 // ---------------------------------------------------------------- nomor nota offline (kode perangkat)
 async function nextNota() {

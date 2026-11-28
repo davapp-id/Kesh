@@ -7,6 +7,8 @@ Aplikasi kasir (PWA) untuk donat box dengan topping campur, tulisan ucapan cokla
 - Struk thermal Bluetooth
 - Laporan dengan unduhan Excel/PDF
 - **Mode offline penuh**: transaksi disimpan di perangkat lalu dikirim otomatis saat ada internet
+- **Toko online** (`toko.html`): pembeli memesan lewat link, ambil atau diantar, bayar di tempat atau transfer/QRIS. Pesanan masuk ke menu **Pesanan** di Kesh.
+- **Atas nama pembeli** di setiap transaksi (otomatis "Pembeli N" bila dikosongkan)
 
 - Frontend: HTML/CSS/JS murni (folder ini), di-host di GitHub Pages
 - Backend: Google Apps Script `Kode.gs` (REST API JSON) + Google Sheets/Drive
@@ -22,5 +24,7 @@ Langkah lengkap ada di **PANDUAN-INSTALASI.md**.
 | `js/kasir.js` | Kasir, box & topping, ucapan, promo, pembayaran, riwayat |
 | `js/printer.js` | Struk & Catatan Dapur: Bluetooth ESC/POS, RawBT, dialog cetak |
 | `js/owner.js` | Laporan, Kelola Menu, Kalkulator HPP, Promo, Akun & Pengaturan |
+| `js/pesanan.js` | Pesanan online: notifikasi, terima/tolak, ongkir, bukti bayar, jadikan transaksi |
 | `js/app.js` | Boot, login online/offline, navigasi, status sinkron |
+| `toko.html`, `js/toko.js`, `css/toko.css` | Halaman toko online untuk pembeli (tanpa login) |
 | `sw.js`, `pwa.js`, `manifest.webmanifest` | PWA: instal, offline, banner versi baru |

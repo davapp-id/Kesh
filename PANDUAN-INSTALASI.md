@@ -86,9 +86,42 @@ Waktu yang dibutuhkan: sekitar 30–45 menit untuk pertama kali.
    - iPhone/iPad: buka di Safari → **Bagikan** → **Tambahkan ke Layar Utama**.
 7. Login pertama di setiap HP/tablet **wajib online**. Setelah itu aplikasi tetap bisa dipakai offline hingga 7 hari.
 
+## Toko online — pembeli memesan lewat link
+
+Pembeli membuka **`https://USERNAME.github.io/NAMA-REPO/toko.html`**. Link ini ada di **Akun → Toko online** dan di menu **Pesanan → Link toko**. Pembeli tidak perlu login.
+
+**Siapkan sekali (Owner): Akun → Toko online**
+
+1. **Jam buka.** Isi jam buka toko.
+2. **Pengantaran.** Nyalakan bila toko melayani antar, lalu isi area antar dan info ongkir.
+3. **Cara bayar.** Pilih yang diterima: bayar di tempat, transfer/QRIS, atau keduanya. Untuk transfer, isi nomor rekening dan unggah gambar QRIS.
+4. **Lokasi toko di Google Maps:**
+   1. Buka Google Maps.
+   2. Tekan lama titik toko.
+   3. Pilih **Bagikan → Salin link**.
+   4. Tempel link itu di kolom lokasi. Peta otomatis tampil di halaman toko.
+5. **Kelola Menu.** Di setiap produk, isi **Keterangan singkat** dan pastikan ada **foto**. Foto tampil besar di halaman toko. Matikan **Tampilkan di toko online** untuk produk yang hanya dijual di toko.
+6. Tekan **Simpan toko online**.
+
+**Alur pesanan**
+
+| Langkah | Pembeli (toko.html) | Kasir (Kesh → Pesanan) |
+| --- | --- | --- |
+| 1 | Memilih menu, lalu mengisi nama dan nomor WA. Memilih ambil atau diantar, lalu cara bayar. | HP berbunyi. Angka merah muncul di menu **Pesanan**. |
+| 2 | Status: *Menunggu konfirmasi toko* | Tekan **Terima pesanan**. Bila diantar, isi ongkirnya. Lalu tekan **Kabari via WA**. |
+| 3 | Status: *Sedang disiapkan* (ongkir tampil). Pembeli transfer lalu mengirim bukti. | Cetak **Catatan dapur**. Bukti bayar bisa dilihat, lalu tekan **Tandai lunas**. |
+| 4 | Status: *Siap diambil / Sedang diantar* | Tekan **Siap diambil / Siap diantar**. |
+| 5 | Status: *Selesai* | Tekan **Terima pembayaran**. Pesanan menjadi transaksi biasa: masuk Riwayat dan Laporan, HPP dihitung otomatis. Ongkir tidak dihitung sebagai omzet. |
+
+Tekan **Nyalakan** di halaman Pesanan agar HP kasir menampilkan notifikasi. Aplikasi Kesh perlu tetap terbuka (boleh di latar belakang) agar notifikasi muncul.
+
+**Atas nama pembeli:** setiap transaksi di kasir punya kolom **Atas nama**. Bila dikosongkan, Kesh otomatis menulis **Pembeli 1, Pembeli 2, …** sesuai urutan pembeli hari itu. Nama ini tercetak di struk dan Catatan Dapur.
+
 ## Cara memperbarui
 
 **Server (`Kode.gs`):** tempel kode baru, lalu **Terapkan → Kelola penerapan → ✏️ Edit → Versi: Versi baru → Terapkan**. Jangan membuat "Penerapan baru", karena URL akan berubah.
+
+> **Khusus update ke v1.1.0:** setelah menempel kode, pilih fungsi **`perbaruiIzin`** di bilah atas editor lalu tekan **Jalankan**. Izinkan akses yang diminta: Kesh perlu membaca link Google Maps. Langkah ini cukup sekali.
 
 **Aplikasi (frontend):**
 
@@ -116,6 +149,10 @@ Waktu yang dibutuhkan: sekitar 30–45 menit untuk pertama kali.
 | Status "Offline · N transaksi menunggu" | Normal saat tanpa internet. Data terkirim otomatis begitu online, atau tekan chip status untuk mengirim sekarang. |
 | "N gagal" di Riwayat | Baca pesannya, lalu tekan **Coba lagi**. Data tidak hilang selama belum dihapus. |
 | Tampilan tidak berubah setelah update | Naikkan angka versi (lihat di atas) lalu push lagi. |
+| Halaman toko: "Alamat server belum diatur" | `GAS_URL` di `js/config.js` kosong. Isi lalu push. |
+| Peta tidak muncul di halaman toko | Tempel ulang link Google Maps, atau isi koordinat langsung (mis. `0.5021, 117.5512`) di Akun → Toko online. |
+| Pesanan online tidak berbunyi | Buka menu Pesanan → **Nyalakan** notifikasi. Pastikan aplikasi Kesh tetap terbuka. |
+| Server menolak dengan pesan izin/otorisasi | Jalankan fungsi `perbaruiIzin` sekali di editor Apps Script (lihat bagian Cara memperbarui). |
 | Email ringkasan tidak datang | Periksa folder Spam. Trigger berjalan pukul 21.00 sesuai zona waktu proyek. |
 
 ## Hal penting yang perlu diketahui

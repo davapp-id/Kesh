@@ -4,7 +4,7 @@
 'use strict';
 
 const NAV = [
-  ['kasir', 'Kasir', false], ['riwayat', 'Riwayat', false], ['laporan', 'Laporan', true],
+  ['kasir', 'Kasir', false], ['pesanan', 'Pesanan', false], ['riwayat', 'Riwayat', false], ['laporan', 'Laporan', true],
   ['menu', 'Menu', true], ['hpp', 'HPP', true], ['promo', 'Promo', true], ['akun', 'Akun', false]
 ];
 const SESSION_HOURS = 12;          // minta PIN lagi setelah 12 jam
@@ -111,7 +111,7 @@ function navItems() { return NAV.filter((n) => !n[2] || App.isOwner); }
 function renderShell() {
   const v = $('#view-app'), u = App.user;
   const items = navItems();
-  const phone = App.isOwner ? [['kasir', 'Kasir'], ['riwayat', 'Riwayat'], ['laporan', 'Laporan'], ['lainnya', 'Lainnya'], ['akun', 'Akun']] : [['kasir', 'Kasir'], ['riwayat', 'Riwayat'], ['akun', 'Akun']];
+  const phone = App.isOwner ? [['kasir', 'Kasir'], ['pesanan', 'Pesanan'], ['riwayat', 'Riwayat'], ['laporan', 'Laporan'], ['lainnya', 'Lainnya']] : [['kasir', 'Kasir'], ['pesanan', 'Pesanan'], ['riwayat', 'Riwayat'], ['akun', 'Akun']];
   v.innerHTML = '<div class="shell"><aside class="side" aria-label="Navigasi"><div class="brand" id="brand">' + brandMark() + '<div><b id="brandName">' + esc(App.setting('Nama_Usaha', 'Kesh')) + '</b></div></div>' +
     '<nav class="nav">' + items.map(([k, l]) => '<a href="#/' + k + '" data-nav="' + k + '">' + icon(k) + '<span>' + l + '</span><span class="nbadge" data-badge="' + k + '" hidden></span></a>').join('') + '</nav>' +
     '<div class="side-foot"><span class="avatar">' + esc((u.nama || '?')[0].toUpperCase()) + '</span><div class="who">' + esc(u.nama) + ' • ' + (App.isOwner ? 'Owner' : 'Kasir') + '</div><button class="btn btn-outline" id="sout" aria-label="Keluar">' + icon('logout', 'ico-sm') + '<span>Keluar</span></button></div></aside>' +
@@ -121,10 +121,11 @@ function renderShell() {
   $('#sout').onclick = () => App.logout();
   $$('.bnav [data-nav="lainnya"]').forEach((a) => a.onclick = (e) => {
     e.preventDefault();
-    const m = Modal.open({ title: 'Menu Owner', body: '<div class="list">' + [['menu', 'Kelola Menu', 'Produk, varian, box, topping'], ['hpp', 'Kalkulator HPP', 'Resep, bahan baku, biaya'], ['promo', 'Promo', 'Diskon & promo terjadwal']].map(([k, t, s]) => '<a class="li" href="#/' + k + '" style="text-decoration:none;color:inherit">' + icon(k) + '<div class="grow"><div class="t">' + t + '</div><div class="s">' + s + '</div></div>' + icon('chevron') + '</a>').join('') + '</div>' });
+    const m = Modal.open({ title: 'Menu Owner', body: '<div class="list">' + [['menu', 'Kelola Menu', 'Produk, varian, box, topping'], ['hpp', 'Kalkulator HPP', 'Resep, bahan baku, biaya'], ['promo', 'Promo', 'Diskon & promo terjadwal'], ['akun', 'Akun & Pengaturan', 'Toko online, printer, pengguna']].map(([k, t, s]) => '<a class="li" href="#/' + k + '" style="text-decoration:none;color:inherit">' + icon(k) + '<div class="grow"><div class="t">' + t + '</div><div class="s">' + s + '</div></div>' + icon('chevron') + '</a>').join('') + '</div>' });
     $$('a', m).forEach((x) => x.addEventListener('click', () => m.close()));
   });
   renderStatus();
+  PO.badge();
 }
 
 function renderStatus() {
@@ -175,6 +176,7 @@ async function startApp() {
   };
   await Sync.refreshCount();
   Sync.kick(1500);
+  PO.start();
   warmUpServer();
   refreshMenu().then(() => { if (App.currentPage === 'kasir') Kasir.renderMenuWarn(); });
   checkLock();

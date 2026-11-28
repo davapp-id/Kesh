@@ -421,3 +421,30 @@ input[type=range] { width: 100%; accent-color: var(--maroon); }
 /* ---------- v1.0.5: nama toko sebagai judul aplikasi ---------- */
 .brand b { line-height: 1.1; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .topbar .m-brand span { max-width: 52vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- v1.1.0: nama pembeli, pesanan online ---------- */
+.badge.b-plain { background: var(--paper); color: var(--text); }
+.field.pname { margin: 14px 0 4px; }
+.field.pname label { display: flex; align-items: center; gap: 6px; }
+.toast.toast-act { display: flex; align-items: center; gap: 12px; background: var(--maroon); }
+.toast.toast-act .btn { min-height: 34px; padding: 0 12px; background: #F3E6CC; color: var(--maroon); }
+.pills .pcount { background: var(--warn); color: #fff; border-radius: 99px; padding: 0 7px; font-size: 12px; margin-left: 4px; }
+.pill.active .pcount { background: #F3E6CC; color: var(--maroon); }
+.po-list { display: grid; gap: 12px; margin-top: 12px; }
+@media (min-width: 900px) { .po-list { grid-template-columns: 1fr 1fr; } }
+.po-card { padding: 14px 16px; cursor: pointer; border-left: 4px solid transparent; transition: box-shadow .15s; }
+.po-card:hover { box-shadow: var(--shadow-l); }
+.po-card.is-new { border-left-color: var(--warn); }
+.po-name { font-size: 17px; }
+.po-meta { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; margin-top: 6px; }
+.po-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-items { font-size: 14px; margin-top: 6px; line-height: 1.45; }
+.po-who { display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--input); border: 1px solid var(--border); border-radius: 12px; }
+.tl-link { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px; background: var(--paper); border-radius: 12px; }
+.tl-url { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-prev { margin-top: 12px; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); background: var(--paper); }
+.map-prev iframe { display: block; width: 100%; height: 220px; border: 0; }
+#ltbl .tbl td:nth-child(1), #ltbl .tbl td:nth-child(2) { white-space: nowrap; }
+#ltbl .tbl td:nth-child(5) { min-width: 200px; }
+.po-list > * { min-width: 0; }
+.po-meta { min-width: 0; overflow: hidden; }

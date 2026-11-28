@@ -355,16 +355,22 @@ const ItemDialog = {
 
 // ---------------------------------------------------------------- pembayaran
 const PayDialog = {
-  open() {
-    const t = Cart.totals();
-    const st = { metode: 'Tunai', cash: '' };
+  // order (opsional) = pesanan online yang sedang dibayar: {id, nama, items, subtotal, ongkir, total, bayar, statusBayar}
+  async open(order) {
+    const t = order ? { sub: num(order.subtotal), diskon: 0, total: num(order.total), nama: '', best: null } : Cart.totals();
+    const lunas = !!(order && order.statusBayar === 'Lunas');
+    const st = { metode: lunas ? (order.bayar === 'QRIS' ? 'QRIS' : 'Transfer') : 'Tunai', cash: '', nama: order ? order.nama || '' : '' };
+    const ph = await Pembeli.preview();
     const quicks = () => { const T = t.total, set = new Set([T]); [20000, 50000, 100000].forEach((v) => { if (v >= T) set.add(v); }); set.add(Math.ceil(T / 50000) * 50000); set.add(Math.ceil(T / 100000) * 100000); return Array.from(set).filter((v) => v >= T).sort((a, b) => a - b).slice(0, 4); };
     const m = Modal.open({
-      cls: 'wide', title: 'Pembayaran',
-      body: '<div class="paytotal res-card"><div class="label-up">Total</div><div class="v num">' + rp(t.total) + '</div>' + (t.diskon ? '<div class="small muted">Sudah termasuk diskon ' + rp(t.diskon) + '</div>' : '') + '</div>' +
-        '<div class="seg" id="pm"><button class="on" data-m="Tunai">Tunai</button><button data-m="QRIS">QRIS</button><button data-m="Transfer">Transfer</button></div><div id="pbody"></div>',
+      cls: 'wide', title: order ? 'Pembayaran pesanan ' + order.id : 'Pembayaran',
+      body: '<div class="paytotal res-card"><div class="label-up">Total</div><div class="v num">' + rp(t.total) + '</div>' + (t.diskon ? '<div class="small muted">Sudah termasuk diskon ' + rp(t.diskon) + '</div>' : '') + (order && num(order.ongkir) ? '<div class="small muted">Termasuk ongkir ' + rp(order.ongkir) + '</div>' : '') + '</div>' +
+        '<div class="field pname"><label for="pnama">' + icon('user', 'ico-sm') + ' Atas nama pembeli</label><input class="input" id="pnama" maxlength="40" placeholder="' + esc(ph) + '" value="' + esc(st.nama) + '" autocomplete="off" enterkeyhint="done"><div class="hint">Boleh dikosongkan — otomatis tercatat <b>' + esc(ph) + '</b></div></div>' +
+        (lunas ? '<div class="notice" style="background:var(--paper);color:var(--text)">' + icon('check') + '<div>Pesanan ini <b>sudah dibayar</b> lewat ' + esc(order.bayar) + ' (bukti sudah dicek). Tekan <b>Selesaikan transaksi</b>.</div></div>' : '') +
+        '<div class="seg" id="pm"><button class="' + (st.metode === 'Tunai' ? 'on' : '') + '" data-m="Tunai">Tunai</button><button class="' + (st.metode === 'QRIS' ? 'on' : '') + '" data-m="QRIS">QRIS</button><button class="' + (st.metode === 'Transfer' ? 'on' : '') + '" data-m="Transfer">Transfer</button></div><div id="pbody"></div>',
       foot: '<button class="btn btn-outline" data-close style="flex:0 0 auto">Kembali</button><button class="btn btn-primary btn-lg grow" id="pok">Selesaikan transaksi</button>'
     });
+    $('#pnama', m).oninput = (e) => { st.nama = e.target.value; };
     const render = () => {
       const cash = num(st.cash), kemb = cash - t.total;
       $('#pbody', m).innerHTML = st.metode === 'Tunai' ?
@@ -381,26 +387,34 @@ const PayDialog = {
     };
     $$('#pm button', m).forEach((b) => b.onclick = () => { st.metode = b.dataset.m; $$('#pm button', m).forEach((x) => x.classList.toggle('on', x === b)); render(); });
     $('#pok', m).onclick = () => busy($('#pok', m), async () => {
-      const trx = await this.commit(st.metode, st.metode === 'Tunai' ? num(st.cash) : t.total);
+      const trx = await this.commit(st.metode, st.metode === 'Tunai' ? num(st.cash) : t.total, { nama: st.nama, order });
       m.close();
       SuccessDialog.open(trx);
     });
     render();
-    if (window.innerWidth >= 600) setTimeout(() => $('#pcash', m) && $('#pcash', m).focus(), 60);
+    if (window.innerWidth >= 600 && !order) setTimeout(() => $('#pcash', m) && $('#pcash', m).focus(), 60);
   },
-  async commit(metode, diterima) {
-    const t = Cart.totals(), now = new Date();
+  async commit(metode, diterima, opt = {}) {
+    const order = opt.order || null, now = new Date();
+    const t = order ? { sub: num(order.subtotal), diskon: 0, total: num(order.total), nama: '', best: null } : Cart.totals();
+    const urut = await Pembeli.take();                       // urutan pembeli hari ini (tetap dihitung walau nama diisi)
+    const src = order ? order.items : Cart.items;
     const trx = {
       clientId: uuid(), nota: await nextNota(), waktu: now.toISOString(), tgl: ymd(now),
       kasir: App.user.username, kasirNama: App.user.nama, perangkat: (App.session.device && App.session.device.kode) || '',
-      items: Cart.items.map((it) => ({ produkId: it.produkId, nama: it.nama, kategoriId: it.kategoriId, tipe: it.tipe, paketId: it.paketId || '', isi: it.isi || '', topping: it.topping || {}, isiProduk: it.isiProduk || {}, isiNama: it.isiNama || {}, toppingText: it.toppingText || '', varianId: it.varianId || '', varianNama: it.varianNama || '', opsi: it.opsi || [], opsiText: it.opsiText || '', addonId: it.addonId || '', addonNama: it.addonNama || '', ucapan: it.ucapan || '', keping: it.keping || 0, qty: it.qty, harga: it.harga, subtotal: it.subtotal })),
+      namaPembeli: String(opt.nama || '').trim().replace(/\s+/g, ' ').slice(0, 40) || urut,
+      items: src.map((it) => ({ produkId: it.produkId, nama: it.nama, kategoriId: it.kategoriId, tipe: it.tipe, paketId: it.paketId || '', isi: it.isi || '', topping: it.topping || {}, isiProduk: it.isiProduk || {}, isiNama: it.isiNama || {}, toppingText: it.toppingText || '', varianId: it.varianId || '', varianNama: it.varianNama || '', opsi: it.opsi || [], opsiText: it.opsiText || '', addonId: it.addonId || '', addonNama: it.addonNama || '', ucapan: it.ucapan || '', keping: it.keping || 0, qty: it.qty, harga: it.harga, subtotal: it.subtotal })),
       subtotal: t.sub, promoId: t.best ? t.best.promo.ID : '', promoNama: t.nama, diskon: t.diskon, total: t.total,
+      ongkir: order ? num(order.ongkir) : 0, pesananId: order ? order.id : '', cara: order ? order.cara : '',
       metode, diterima, kembalian: metode === 'Tunai' ? diterima - t.total : 0, status: 'Selesai', sync: 'Lokal'
     };
     await DB.put('trx', trx);                       // 1) simpan di perangkat dulu (instan, aman offline)
     await Sync.enqueue('trx', trx);                 // 2) masuk antrean → dikirim otomatis
-    if (t.best && num(t.best.promo.Kuota) > 0) t.best.promo.Terpakai = num(t.best.promo.Terpakai) + 1;
-    Cart.clear();
+    if (order) document.dispatchEvent(new CustomEvent('kesh:pesananDibayar', { detail: { id: order.id, nota: trx.nota } }));
+    else {
+      if (t.best && num(t.best.promo.Kuota) > 0) t.best.promo.Terpakai = num(t.best.promo.Terpakai) + 1;
+      Cart.clear();
+    }
     document.dispatchEvent(new CustomEvent('kesh:trx'));
     return trx;
   }
@@ -413,6 +427,7 @@ const SuccessDialog = {
       head: '<div class="modal-head"><span class="grow"></span><button class="icon-btn" data-close aria-label="Tutup">' + icon('x') + '</button></div>',
       body: '<div class="success"><div class="check">' + icon('check') + '</div><h3>Transaksi berhasil</h3>' +
         '<div class="res-card" style="text-align:left;margin:0 4px 16px"><div class="row between"><b>' + esc(trx.nota) + '</b><span class="badge b-info">' + esc(trx.metode) + '</span></div>' +
+        '<div class="small" style="margin-top:4px">' + icon('user', 'ico-sm') + ' a.n. <b>' + esc(trx.namaPembeli || '-') + '</b>' + (trx.pesananId ? ' · <span class="badge b-ok">Online ' + esc(trx.pesananId) + '</span>' : '') + '</div>' +
         '<div class="sumline" style="margin-top:8px"><span>Total</span><b>' + rp(trx.total) + '</b></div>' + (trx.metode === 'Tunai' ? '<div class="sumline" style="color:var(--ok)"><span>Kembalian</span><b>' + rp(trx.kembalian) + '</b></div>' : '') + '</div>' +
         '<div class="stack"><button class="btn btn-primary btn-lg" id="sprint">' + icon('printer') + 'Cetak struk</button>' +
         '<button class="btn btn-outline" id="sdapur">Cetak Catatan Dapur' + (hasDapur ? '' : ' (opsional)') + '</button>' +
@@ -457,8 +472,8 @@ const Riwayat = {
     $('#rfail').innerHTML = fail.length ? '<div class="notice">' + icon('warn') + '<div class="grow"><b>' + fail.length + ' data gagal dikirim.</b><br>' + fail.map((x) => esc((x.payload.nota || x.payload.type) + ': ' + x.error)).join('<br>') + '</div><button class="btn btn-sm btn-outline" id="rretry">Coba lagi</button></div>' : '';
     const r = $('#rretry'); if (r) r.onclick = () => Sync.retryFailed();
     const byNota = {};
-    (this.server || []).forEach((s) => { byNota[s.No_Nota] = { nota: s.No_Nota, waktu: s.Waktu, total: s.Total, metode: s.Metode, kasir: s.Kasir, status: s.Status, catatan: s.Catatan, laba: s.Laba_Kotor, server: true, sync: 'Terkirim' }; });
-    local.forEach((t) => { const s = byNota[t.nota]; byNota[t.nota] = Object.assign({ nota: t.nota, waktu: t.waktu, total: t.total, metode: t.metode, kasir: t.kasirNama || t.kasir, status: t.status, local: t }, s ? { status: s.status, catatan: s.catatan, laba: s.laba, server: true } : {}, { sync: s ? 'Terkirim' : t.sync }); });
+    (this.server || []).forEach((s) => { byNota[s.No_Nota] = { nota: s.No_Nota, waktu: s.Waktu, total: s.Total, metode: s.Metode, kasir: s.Kasir, status: s.Status, catatan: s.Catatan, laba: s.Laba_Kotor, nama: s.Nama_Pembeli, online: s.Sumber === 'Online', server: true, sync: 'Terkirim' }; });
+    local.forEach((t) => { const s = byNota[t.nota]; byNota[t.nota] = Object.assign({ nota: t.nota, waktu: t.waktu, total: t.total, metode: t.metode, kasir: t.kasirNama || t.kasir, status: t.status, nama: t.namaPembeli, online: !!t.pesananId, local: t }, s ? { status: s.status, catatan: s.catatan, laba: s.laba, server: true } : {}, { sync: s ? 'Terkirim' : t.sync }); });
     const list = Object.values(byNota).sort((a, b) => (a.waktu < b.waktu ? 1 : -1));
     const el = $('#rlist');
     if (!list.length) { el.innerHTML = '<div class="empty">' + icon('riwayat') + '<div>Belum ada transaksi pada ' + fmtTglPanjang(this.tgl) + '.</div></div>'; return; }
@@ -466,7 +481,7 @@ const Riwayat = {
     el.innerHTML = '<div class="row between small muted" style="padding:0 4px">' + list.length + ' nota · ' + rp(omzet) + '</div>' + list.map((x) => {
       const sb = x.sync === 'Lokal' ? '<span class="badge b-warn">' + icon('device', 'ico-sm') + 'Tersimpan di perangkat</span>' : x.sync === 'Gagal' ? '<span class="badge b-bad">Gagal kirim</span>' : '<span class="badge b-ok">' + icon('cloud', 'ico-sm') + 'Terkirim</span>';
       const st = x.status === 'Dibatalkan' ? '<span class="badge b-bad">Dibatalkan</span>' : x.status === 'Menunggu Batal' ? '<span class="badge b-warn">Menunggu persetujuan batal</span>' : x.status === 'Perlu Dicek' ? '<span class="badge b-warn">Perlu dicek</span>' : '';
-      return '<div class="li"><div class="grow"><div class="row wrap"><span class="t">' + esc(x.nota) + '</span>' + st + '</div><div class="s">' + fmtJam(x.waktu) + ' · ' + esc(x.kasir) + ' · ' + esc(x.metode) + (App.isOwner && x.laba !== undefined && x.laba !== '' ? ' · laba ' + rp(x.laba) : '') + '</div><div style="margin-top:6px">' + sb + '</div></div>' +
+      return '<div class="li"><div class="grow"><div class="row wrap"><span class="t">' + esc(x.nama || x.nota) + '</span>' + (x.online ? '<span class="badge b-info">Online</span>' : '') + st + '</div><div class="s">' + (x.nama ? esc(x.nota) + ' · ' : '') + fmtJam(x.waktu) + ' · ' + esc(x.kasir) + ' · ' + esc(x.metode) + (App.isOwner && x.laba !== undefined && x.laba !== '' ? ' · laba ' + rp(x.laba) : '') + '</div><div style="margin-top:6px">' + sb + '</div></div>' +
         '<b class="num">' + rp(x.total) + '</b><button class="icon-btn" data-open="' + esc(x.nota) + '" aria-label="Detail nota">' + icon('chevron') + '</button></div>';
     }).join('');
     $$('[data-open]', el).forEach((b) => b.onclick = () => this.detail(byNota[b.dataset.open]));
@@ -477,7 +492,7 @@ const Riwayat = {
     if (!r.success) { toast(r.message || 'Gagal memuat nota', 'error'); return null; }
     const t = r.data.trx;
     return {
-      nota: t.No_Nota, waktu: t.Waktu, kasir: t.Kasir, kasirNama: t.Kasir, subtotal: t.Subtotal, diskon: t.Diskon, promoNama: t.Nama_Promo, total: t.Total, metode: t.Metode, diterima: t.Diterima, kembalian: t.Kembalian, status: t.Status,
+      nota: t.No_Nota, waktu: t.Waktu, kasir: t.Kasir, kasirNama: t.Kasir, namaPembeli: t.Nama_Pembeli, ongkir: t.Ongkir, pesananId: t.ID_Pesanan, subtotal: t.Subtotal, diskon: t.Diskon, promoNama: t.Nama_Promo, total: t.Total, metode: t.Metode, diterima: t.Diterima, kembalian: t.Kembalian, status: t.Status,
       items: r.data.items.map((i) => ({ nama: i.Nama, isi: i.Isi_Box, varianNama: i.Varian, toppingText: i.Komposisi_Topping, opsiText: i.Opsi, ucapan: i.Teks_Ucapan, keping: i.Jml_Keping, qty: i.Qty, harga: i.Harga_Satuan, subtotal: i.Subtotal, hpp: i.HPP }))
     };
   },
@@ -486,9 +501,9 @@ const Riwayat = {
     const canCancel = x.status !== 'Dibatalkan' && x.status !== 'Menunggu Batal' && (App.isOwner || (trx.kasir === App.user.username && x.tgl !== '' && ymd(trx.waktu) === ymd()));
     const m = Modal.open({
       title: trx.nota, cls: 'wide',
-      body: '<div class="muted small" style="margin-bottom:10px">' + fmtTglPanjang(trx.waktu) + ' ' + fmtJam(trx.waktu) + ' · ' + esc(trx.kasirNama || trx.kasir) + ' · ' + esc(trx.metode) + '</div>' +
+      body: '<div class="muted small" style="margin-bottom:10px">' + (trx.namaPembeli ? icon('user', 'ico-sm') + ' a.n. <b style="color:var(--text)">' + esc(trx.namaPembeli) + '</b> · ' : '') + fmtTglPanjang(trx.waktu) + ' ' + fmtJam(trx.waktu) + ' · ' + esc(trx.kasirNama || trx.kasir) + ' · ' + esc(trx.metode) + (trx.pesananId ? ' · Online ' + esc(trx.pesananId) : '') + '</div>' +
         trx.items.map((it) => '<div class="cart-item"><div class="ln"><div class="grow"><b>' + it.qty + '× ' + esc(it.nama + (it.isi ? ' isi ' + it.isi : '') + (it.varianNama ? ' — ' + it.varianNama : '')) + '</b>' + (it.toppingText ? '<div class="sub">' + esc(it.toppingText) + '</div>' : '') + (it.opsiText ? '<div class="sub">' + esc(it.opsiText) + '</div>' : '') + (it.ucapan ? '<span class="ucap">Ucapan: ' + esc(it.ucapan) + '</span>' : '') + (App.isOwner && it.hpp !== undefined ? '<div class="sub">HPP ' + rp(it.hpp) + '</div>' : '') + '</div><b>' + rp(it.subtotal) + '</b></div></div>').join('') +
-        '<div class="summary"><div class="sumline"><span>Subtotal</span><span>' + rp(trx.subtotal) + '</span></div>' + (num(trx.diskon) ? '<div class="sumline"><span>' + esc(trx.promoNama || 'Diskon') + '</span><span>−' + rp(trx.diskon) + '</span></div>' : '') + '<div class="tot"><span>Total</span><b>' + rp(trx.total) + '</b></div></div>' +
+        '<div class="summary"><div class="sumline"><span>Subtotal</span><span>' + rp(trx.subtotal) + '</span></div>' + (num(trx.diskon) ? '<div class="sumline"><span>' + esc(trx.promoNama || 'Diskon') + '</span><span>−' + rp(trx.diskon) + '</span></div>' : '') + (num(trx.ongkir) ? '<div class="sumline"><span>Ongkir</span><span>' + rp(trx.ongkir) + '</span></div>' : '') + '<div class="tot"><span>Total</span><b>' + rp(trx.total) + '</b></div></div>' +
         (x.catatan ? '<div class="notice" style="margin-top:14px">' + icon('info') + '<div>' + esc(x.catatan) + '</div></div>' : ''),
       foot: '<button class="btn btn-outline" id="dprint">' + icon('printer', 'ico-sm') + 'Cetak ulang</button>' +
         (App.isOwner && x.status === 'Menunggu Batal' ? '<button class="btn btn-outline" id="dtolak">Tolak batal</button><button class="btn btn-danger" id="dsetuju">Setujui batal</button>' : '') +

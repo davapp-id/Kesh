@@ -76,7 +76,7 @@ const marginBadge = (m) => m === null ? '' : m < marginMin() ? '<span class="bad
 function fieldHtml(f, v) {
   const id = 'f_' + f.k, req = f.req ? ' <span style="color:var(--bad)">*</span>' : '';
   let input;
-  const val = v === undefined || v === null ? (f.def ?? '') : v;
+  const val = v === undefined || v === null || (v === '' && f.type === 'yn' && f.def) ? (f.def ?? '') : v;
   switch (f.type) {
     case 'select': input = '<select class="input" id="' + id + '">' + (typeof f.options === 'function' ? f.options() : f.options).map(([a, b]) => '<option value="' + esc(a) + '"' + (String(a) === String(val) ? ' selected' : '') + '>' + esc(b) + '</option>').join('') + '</select>'; break;
     case 'yn': input = '<label class="row" style="min-height:44px"><span class="switch"><input type="checkbox" id="' + id + '"' + (val === 'Y' ? ' checked' : '') + '><span></span></span><span class="small">' + esc(f.on || 'Ya') + '</span></label>'; break;
@@ -109,11 +109,11 @@ function validate(root, fields, data) {
   });
   return ok;
 }
-async function uploadFoto(file) {
+async function uploadFoto(file, maxW = 480, q = 0.8) {
   if (!/^image\//.test(file.type)) throw new Error('Pilih berkas gambar.');
   const img = await fileToImage(file);
-  const c = resizeCanvas(img, 480);                        // lebih kecil → unggah lebih cepat, tetap tajam di layar
-  const r = await api('uploadFoto', { dataUrl: c.toDataURL('image/jpeg', 0.8) });
+  const c = resizeCanvas(img, maxW);                       // lebih kecil → unggah lebih cepat, tetap tajam di layar
+  const r = await api('uploadFoto', { dataUrl: c.toDataURL('image/jpeg', q) });
   if (!r.success) throw new Error(r.message);
   return r.data.url;
 }
@@ -169,6 +169,20 @@ async function toggleStatus(sheet, row, after) {
 // ---------------------------------------------------------------- definisi kolom master
 const kategoriOpts = () => O.list('kategori').map((k) => [k.ID, k.Nama + (k.Status === 'Nonaktif' ? ' (nonaktif)' : '')]);
 const prodOpts = (tipe) => () => O.list('produk').filter((p) => !tipe || p.Tipe_Jual === tipe).map((p) => [p.ID, p.Nama]);
+// Pengaturan halaman toko online (toko.html)
+const TOKO_F = [
+  { k: 'Online_Aktif', label: 'Toko online', type: 'yn', on: 'Terima pesanan online', def: 'Y' },
+  { k: 'Jam_Buka', label: 'Jam buka', hint: 'Contoh: Setiap hari 07.00–21.00' },
+  { k: 'Online_Antar', label: 'Pengantaran', type: 'yn', on: 'Bisa diantar (ongkir dari toko)', def: 'Y' },
+  { k: 'Area_Antar', label: 'Area antar', hint: 'Contoh: Sangatta Utara & Sangatta Selatan' },
+  { k: 'Ongkir_Info', label: 'Info ongkir untuk pembeli', full: true, hint: 'Contoh: Ongkir mulai Rp5.000, dikonfirmasi toko lewat WhatsApp' },
+  { k: 'Online_Bayar_Tempat', label: 'Bayar di tempat', type: 'yn', on: 'Bayar di toko / saat diterima', def: 'Y' },
+  { k: 'Online_Transfer', label: 'Bayar dulu', type: 'yn', on: 'Transfer bank / QRIS', def: 'Y' },
+  { k: 'Rekening', label: 'Rekening tujuan transfer', type: 'textarea', hint: 'Contoh: BRI 0123 4567 8901 a.n. Dani. Boleh lebih dari satu baris.' },
+  { k: 'QRIS_URL', label: 'Gambar QRIS', type: 'foto', hint: 'Foto/tangkapan layar QRIS toko — tampil besar di halaman bayar.' },
+  { k: 'Maps_Lokasi', label: 'Lokasi toko di Google Maps', full: true, hint: 'Buka Google Maps → tekan lama titik toko → Bagikan → Salin link, lalu tempel di sini. Bisa juga koordinat, mis. 0.5021, 117.5512.' },
+  { k: 'Online_Info', label: 'Pengumuman di halaman toko (opsional)', type: 'textarea', full: true, hint: 'Contoh: Pesanan untuk besok pagi paling lambat jam 20.00.' }
+];
 const STATUS_F = { k: 'Status', label: 'Status', type: 'select', options: [['Aktif', 'Aktif'], ['Nonaktif', 'Nonaktif']], def: 'Aktif' };
 const DEF = {
   Produk: [
@@ -180,7 +194,9 @@ const DEF = {
     { k: 'Urutan', label: 'Urutan tampil', type: 'number', min: 0, def: 1 },
     { k: 'Pakai_Topping', label: 'Isi box dari topping', type: 'yn', on: 'Ya = box donat + topping', hint: 'Box tanpa topping (mis. Roti Box) diisi dari produk Satuan di kategori yang sama — boleh sama atau campur.' }, { k: 'Pakai_Ucapan', label: 'Tulisan ucapan', type: 'yn', on: 'Bisa ditambah ucapan' },
     { k: 'Pakai_Opsi', label: 'Opsi minuman', type: 'yn', on: 'Suhu / gula / ekstra' }, STATUS_F,
-    { k: 'Foto_URL', label: 'Foto produk', type: 'foto', full: true }
+    { k: 'Foto_URL', label: 'Foto produk', type: 'foto', full: true },
+    { k: 'Tampil_Online', label: 'Toko online', type: 'yn', on: 'Tampilkan di toko online', def: 'Y', hint: 'Matikan bila produk hanya dijual di toko. Produk tersembunyi tetap bisa jadi isi box.' },
+    { k: 'Deskripsi', label: 'Keterangan singkat (untuk toko online)', type: 'textarea', full: true, hint: 'Contoh: Donat lembut susu, isi 6 rasa pilihan. Maks 200 huruf.' }
   ],
   Varian_Produk: [
     { k: 'ID_Produk', label: 'Produk', type: 'select', options: prodOpts('Varian'), req: true }, { k: 'Nama_Varian', label: 'Nama varian', req: true, hint: 'Contoh: Per Loyang, Per Potong, Regular, Large' },
@@ -463,7 +479,7 @@ const Laporan = {
       '<div class="charts2"><div class="card chart-card"><h4>Omzet & laba harian</h4><div class="chart" id="lc1"></div></div><div class="card chart-card"><h4>Omzet & laba bulanan</h4><div class="chart" id="lc2"></div></div></div>' +
       '<div class="charts3"><div class="card chart-card"><h4>Topping donat terlaris</h4><div id="lt1"></div></div><div class="card chart-card"><h4>Roti terlaris</h4><div id="lt2"></div></div><div class="card chart-card"><h4>Minuman terlaris</h4><div id="lt3"></div></div></div>' +
       '<div class="card card-pad" style="margin-top:12px"><div class="row wrap"><h4 style="margin:0;font-size:16px" class="grow">Data transaksi</h4><button class="btn btn-outline btn-sm" id="lxls">' + icon('download', 'ico-sm') + 'Unduh Excel</button><button class="btn btn-outline btn-sm" id="lpdf">' + icon('download', 'ico-sm') + 'Unduh PDF</button></div>' +
-      '<div class="row wrap" style="margin:12px 0"><label class="search" style="max-width:260px">' + icon('search') + '<input class="input" id="lq" type="search" placeholder="Cari no. nota / item…"></label><select class="input" id="lfk" style="width:auto"></select><select class="input" id="lfm" style="width:auto"><option value="">Semua metode</option><option>Tunai</option><option>QRIS</option><option>Transfer</option></select><select class="input" id="lfs" style="width:auto"><option value="">Semua status</option><option>Selesai</option><option>Dibatalkan</option><option>Menunggu Batal</option><option>Perlu Dicek</option></select></div>' +
+      '<div class="row wrap" style="margin:12px 0"><label class="search" style="max-width:260px">' + icon('search') + '<input class="input" id="lq" type="search" placeholder="Cari nota / pembeli / item…"></label><select class="input" id="lfk" style="width:auto"></select><select class="input" id="lfm" style="width:auto"><option value="">Semua metode</option><option>Tunai</option><option>QRIS</option><option>Transfer</option></select><select class="input" id="lfs" style="width:auto"><option value="">Semua status</option><option>Selesai</option><option>Dibatalkan</option><option>Menunggu Batal</option><option>Perlu Dicek</option></select></div>' +
       '<div id="ltbl"></div></div>';
   },
   init(el) {
@@ -513,7 +529,7 @@ const Laporan = {
     this.data = L;
     const k = L.kpi, delta = (a, b) => { if (!b) return ''; const d = Math.round((a - b) / Math.abs(b) * 100); return '<span class="d" style="color:' + (d >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + (d >= 0 ? '▲' : '▼') + Math.abs(d) + '%</span>'; };
     const big = (v) => (window.innerWidth < 600 ? rpShort(v) : rp(v));
-    $('#lkpi').innerHTML = [['Omzet', big(k.omzet), delta(k.omzet, k.prevOmzet)], ['HPP', big(k.hpp), ''], ['Laba kotor', big(k.laba), delta(k.laba, k.prevLaba)], ['Jumlah nota', k.nota, delta(k.nota, k.prevNota)], ['Rata-rata / nota', big(k.rata), '']]
+    $('#lkpi').innerHTML = [['Omzet', big(k.omzet), delta(k.omzet, k.prevOmzet)], ['HPP', big(k.hpp), ''], ['Laba kotor', big(k.laba), delta(k.laba, k.prevLaba)], ['Jumlah nota', k.nota + (k.online ? '<span class="small muted" style="font-family:var(--sans);font-size:12px"> · ' + k.online + ' online</span>' : ''), delta(k.nota, k.prevNota)], ['Rata-rata / nota', big(k.rata), '']]
       .map(([a, b, c]) => '<div class="card kpi"><div class="label-up">' + a + c + '</div><div class="v num">' + b + '</div></div>').join('');
     Chart.line($('#lc1'), L.harian, ['Omzet', 'Laba']);
     Chart.bars($('#lc2'), L.bulanan, ['Omzet', 'Laba']);
@@ -529,7 +545,7 @@ const Laporan = {
   },
   filtered() {
     if (!this.data) return [];
-    return this.data.tabel.filter((t) => (!this.fk || t.Kasir === this.fk) && (!this.fm || t.Metode === this.fm) && (!this.fs || t.Status === this.fs) && (!this.q || (t.No_Nota + ' ' + t.Item).toLowerCase().includes(this.q)));
+    return this.data.tabel.filter((t) => (!this.fk || t.Kasir === this.fk) && (!this.fm || t.Metode === this.fm) && (!this.fs || t.Status === this.fs) && (!this.q || (t.No_Nota + ' ' + (t.Nama_Pembeli || '') + ' ' + (t.ID_Pesanan || '') + ' ' + t.Item).toLowerCase().includes(this.q)));
   },
   table() {
     const rows = this.filtered(), el = $('#ltbl');
@@ -537,18 +553,18 @@ const Laporan = {
     const badge = (s) => '<span class="badge ' + (s === 'Selesai' ? 'b-ok' : s === 'Dibatalkan' ? 'b-bad' : 'b-warn') + '">' + esc(s) + '</span>';
     const show = rows.slice(0, this.limit);
     el.innerHTML = (window.innerWidth < 600
-      ? '<div class="list">' + show.map((t) => '<div class="li"><div class="grow"><div class="t">' + esc(t.No_Nota) + '</div><div class="s">' + fmtTgl(t.Waktu) + ' ' + fmtJam(t.Waktu) + ' · ' + esc(t.Kasir) + ' · ' + esc(t.Metode) + '</div><div style="margin-top:4px">' + badge(t.Status) + '</div></div><div style="text-align:right"><b>' + rp(t.Total) + '</b><div class="s">laba ' + rp(t.Laba_Kotor) + '</div></div></div>').join('') + '</div>'
-      : '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>No. Nota</th><th>Waktu</th><th>Kasir</th><th>Item</th><th class="r">Diskon</th><th class="r">Total</th><th>Metode</th><th class="r">HPP</th><th class="r">Laba</th><th>Status</th></tr></thead><tbody>' +
-        show.map((t) => '<tr><td>' + esc(t.No_Nota) + '</td><td>' + fmtTgl(t.Waktu) + ' ' + fmtJam(t.Waktu) + '</td><td>' + esc(t.Kasir) + '</td><td style="max-width:260px">' + esc(t.Item) + '</td><td class="r">' + (num(t.Diskon) ? rp(t.Diskon) : '-') + '</td><td class="r">' + rp(t.Total) + '</td><td>' + esc(t.Metode) + '</td><td class="r">' + rp(t.Total_HPP) + '</td><td class="r">' + rp(t.Laba_Kotor) + '</td><td>' + badge(t.Status) + '</td></tr>').join('') + '</tbody></table></div>') +
+      ? '<div class="list">' + show.map((t) => '<div class="li"><div class="grow"><div class="t">' + esc(t.Nama_Pembeli || t.No_Nota) + (t.Sumber === 'Online' ? ' <span class="badge b-info">Online</span>' : '') + '</div><div class="s">' + (t.Nama_Pembeli ? esc(t.No_Nota) + ' · ' : '') + fmtTgl(t.Waktu) + ' ' + fmtJam(t.Waktu) + ' · ' + esc(t.Kasir) + ' · ' + esc(t.Metode) + '</div><div style="margin-top:4px">' + badge(t.Status) + '</div></div><div style="text-align:right"><b>' + rp(t.Total) + '</b><div class="s">laba ' + rp(t.Laba_Kotor) + '</div></div></div>').join('') + '</div>'
+      : '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>No. Nota</th><th>Waktu</th><th>Pembeli</th><th>Kasir</th><th>Item</th><th class="r">Diskon</th><th class="r">Total</th><th>Metode</th><th class="r">HPP</th><th class="r">Laba</th><th>Status</th></tr></thead><tbody>' +
+        show.map((t) => '<tr><td>' + esc(t.No_Nota) + '</td><td>' + fmtTgl(t.Waktu) + ' ' + fmtJam(t.Waktu) + '</td><td>' + esc(t.Nama_Pembeli || '-') + (t.Sumber === 'Online' ? ' <span class="badge b-info">Online</span>' : '') + '</td><td>' + esc(t.Kasir) + '</td><td style="max-width:260px">' + esc(t.Item) + '</td><td class="r">' + (num(t.Diskon) ? rp(t.Diskon) : '-') + '</td><td class="r">' + rp(t.Total) + '</td><td>' + esc(t.Metode) + '</td><td class="r">' + rp(t.Total_HPP) + '</td><td class="r">' + rp(t.Laba_Kotor) + '</td><td>' + badge(t.Status) + '</td></tr>').join('') + '</tbody></table></div>') +
       '<div class="row between small muted" style="margin-top:10px"><span>Menampilkan ' + show.length + ' dari ' + rows.length + '</span>' + (rows.length > show.length ? '<button class="btn btn-ghost btn-sm" id="lmore">Tampilkan lebih banyak</button>' : '') + '</div>';
     const more = $('#lmore'); if (more) more.onclick = () => { this.limit += 200; this.table(); };
   },
-  exportRows() { return this.filtered().map((t) => ({ 'No. Nota': t.No_Nota, Waktu: fmtTgl(t.Waktu) + ' ' + fmtJam(t.Waktu), Kasir: t.Kasir, Perangkat: t.Perangkat, Item: t.Item, Subtotal: num(t.Subtotal), Promo: t.Nama_Promo, Diskon: num(t.Diskon), Total: num(t.Total), Metode: t.Metode, HPP: num(t.Total_HPP), 'Laba Kotor': num(t.Laba_Kotor), Status: t.Status, Catatan: t.Catatan })); },
+  exportRows() { return this.filtered().map((t) => ({ 'No. Nota': t.No_Nota, Waktu: fmtTgl(t.Waktu) + ' ' + fmtJam(t.Waktu), Pembeli: t.Nama_Pembeli || '', Sumber: t.Sumber || 'Kasir', 'No. Pesanan': t.ID_Pesanan || '', Kasir: t.Kasir, Perangkat: t.Perangkat, Item: t.Item, Subtotal: num(t.Subtotal), Promo: t.Nama_Promo, Diskon: num(t.Diskon), Ongkir: num(t.Ongkir), Total: num(t.Total), Metode: t.Metode, HPP: num(t.Total_HPP), 'Laba Kotor': num(t.Laba_Kotor), Status: t.Status, Catatan: t.Catatan })); },
   async excel() {
     if (!this.data) return;
     await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
     const k = this.data.kpi, wb = XLSX.utils.book_new();
-    const ring = [['Laporan ' + App.setting('Nama_Usaha', 'Kesh')], ['Periode', this.dari + ' s/d ' + this.sampai], [], ['Omzet', k.omzet], ['HPP', k.hpp], ['Laba kotor', k.laba], ['Jumlah nota', k.nota], ['Rata-rata/nota', k.rata], ['Total diskon', k.diskon], [], ['Topping terlaris', 'donat']].concat(this.data.topTopping, [[], ['Roti terlaris', 'biji']], this.data.topRoti, [[], ['Minuman terlaris', 'cup']], this.data.topMinum);
+    const ring = [['Laporan ' + App.setting('Nama_Usaha', 'Kesh')], ['Periode', this.dari + ' s/d ' + this.sampai], [], ['Omzet', k.omzet], ['HPP', k.hpp], ['Laba kotor', k.laba], ['Jumlah nota', k.nota], ['Rata-rata/nota', k.rata], ['Total diskon', k.diskon], ['Ongkir (tidak masuk omzet)', k.ongkir || 0], ['Nota pesanan online', k.online || 0], [], ['Topping terlaris', 'donat']].concat(this.data.topTopping, [[], ['Roti terlaris', 'biji']], this.data.topRoti, [[], ['Minuman terlaris', 'cup']], this.data.topMinum);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(ring), 'Ringkasan');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(this.exportRows()), 'Transaksi');
     XLSX.writeFile(wb, 'Laporan-Kesh-' + this.dari + '_' + this.sampai + '.xlsx');
@@ -561,7 +577,7 @@ const Laporan = {
     doc.setTextColor(74, 24, 32); doc.setFontSize(16); doc.text('Laporan ' + App.setting('Nama_Usaha', 'Kesh'), 14, 15);
     doc.setFontSize(10); doc.setTextColor(43, 26, 20); doc.text('Periode ' + this.dari + ' s/d ' + this.sampai + '   ·   Omzet ' + rp(k.omzet) + '   ·   HPP ' + rp(k.hpp) + '   ·   Laba kotor ' + rp(k.laba) + '   ·   ' + k.nota + ' nota', 14, 22);
     const rows = this.exportRows();
-    doc.autoTable({ startY: 27, head: [['No. Nota', 'Waktu', 'Kasir', 'Item', 'Diskon', 'Total', 'Metode', 'HPP', 'Laba', 'Status']], body: rows.map((r) => [r['No. Nota'], r.Waktu, r.Kasir, r.Item, rp(r.Diskon), rp(r.Total), r.Metode, rp(r.HPP), rp(r['Laba Kotor']), r.Status]), styles: { fontSize: 8, cellPadding: 1.6 }, headStyles: { fillColor: [74, 24, 32], textColor: [246, 239, 226] }, alternateRowStyles: { fillColor: [246, 239, 226] }, columnStyles: { 3: { cellWidth: 70 } } });
+    doc.autoTable({ startY: 27, head: [['No. Nota', 'Waktu', 'Pembeli', 'Kasir', 'Item', 'Diskon', 'Total', 'Metode', 'HPP', 'Laba', 'Status']], body: rows.map((r) => [r['No. Nota'], r.Waktu, r.Pembeli + (r.Sumber === 'Online' ? ' (online)' : ''), r.Kasir, r.Item, rp(r.Diskon), rp(r.Total), r.Metode, rp(r.HPP), rp(r['Laba Kotor']), r.Status]), styles: { fontSize: 8, cellPadding: 1.6 }, headStyles: { fillColor: [74, 24, 32], textColor: [246, 239, 226] }, alternateRowStyles: { fillColor: [246, 239, 226] }, columnStyles: { 4: { cellWidth: 62 } } });
     doc.save('Laporan-Kesh-' + this.dari + '_' + this.sampai + '.pdf');
   }
 };
@@ -626,6 +642,11 @@ const Akun = {
       html += sec('Struk & laporan', '<div class="grid2">' + fieldHtml({ k: 'Catatan_Struk', label: 'Catatan kaki struk' }, s.Catatan_Struk) + fieldHtml({ k: 'Lebar_Kertas', label: 'Lebar kertas', type: 'select', options: [['58', '58 mm'], ['80', '80 mm']] }, s.Lebar_Kertas) +
         fieldHtml({ k: 'Margin_Min', label: 'Batas margin minimum (%)', type: 'number', min: 0 }, s.Margin_Min) + fieldHtml({ k: 'Email_Ringkasan', label: 'Email ringkasan harian (21.00)', hint: 'Kosongkan = email pemilik Apps Script' }, s.Email_Ringkasan) + '</div>' +
         '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-primary" id="astruk" data-busy=" Menyimpan…">Simpan</button></div>');
+      const ln = tokoLink(), titik = s.Maps_Titik || '';
+      html += sec('Toko online', '<div class="tl-link"><div class="grow" style="min-width:0"><div class="label-up">Link untuk pembeli</div><a href="' + esc(ln) + '" target="_blank" rel="noopener" class="tl-url">' + esc(ln) + '</a></div><button class="btn btn-outline btn-sm" id="atlcopy">' + icon('copy', 'ico-sm') + 'Salin</button><button class="btn btn-primary btn-sm" id="atlshare">' + icon('wa', 'ico-sm') + 'Bagikan</button></div>' +
+        '<div class="grid2" style="margin-top:14px">' + TOKO_F.map((f) => fieldHtml(f, s[f.k])).join('') + '</div>' +
+        (titik || s.Maps_Lokasi ? '<div class="map-prev"><iframe title="Peta lokasi toko" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=' + encodeURIComponent(titik || s.Maps_Lokasi) + '&z=16&output=embed"></iframe>' + (s.Maps_Lokasi && !titik ? '<div class="hint" style="padding:6px 10px">Titik koordinat belum terbaca dari link — peta memakai teks alamat. Coba tempel koordinat (mis. 0.5021, 117.5512).</div>' : '') + '</div>' : '') +
+        '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-primary" id="atoko" data-busy=" Menyimpan…">Simpan toko online</button></div>');
       html += sec('Pengguna', '<div class="list">' + App.owner.pengguna.map((p) => '<div class="li"><span class="avatar">' + esc(String(p.Nama || '?')[0].toUpperCase()) + '</span><div class="grow"><div class="t">' + esc(p.Nama) + ' <span class="muted small">@' + esc(p.Username) + '</span></div><div class="s">' + (p.Peran === 'owner' ? 'Owner' : 'Karyawan') + (p.Login_Terakhir ? ' · masuk terakhir ' + fmtTgl(p.Login_Terakhir) : '') + '</div></div>' + statusBadge(p.Status) + '<button class="icon-btn" data-u="' + esc(p.Username) + '" aria-label="Ubah">' + icon('edit') + '</button></div>').join('') + '</div><button class="btn btn-outline btn-sm" id="aunew" style="margin-top:12px">' + icon('plus', 'ico-sm') + 'Tambah karyawan</button>');
       html += sec('Perangkat', '<div class="list">' + App.owner.perangkat.map((d) => '<div class="li">' + icon('device') + '<div class="grow"><div class="t">Kode ' + esc(d.Kode) + ' — ' + esc(d.Nama) + '</div><div class="s">' + (d.Terakhir_Sinkron ? 'Sinkron terakhir ' + fmtTgl(d.Terakhir_Sinkron) + ' ' + fmtJam(d.Terakhir_Sinkron) : 'Belum pernah sinkron') + '</div></div><button class="icon-btn" data-d="' + esc(d.Kode) + '" aria-label="Ganti nama">' + icon('edit') + '</button></div>').join('') + '</div><div class="hint" style="margin-top:8px">Kode perangkat dipakai di nomor nota (mis. KSH-261127-A-0007) agar nota offline tidak pernah bentrok.</div>');
       html += sec('Log aktivitas', '<button class="btn btn-outline btn-sm" id="alog">Lihat 200 aktivitas terakhir</button>');
@@ -660,6 +681,17 @@ const Akun = {
     on('atest', (e) => busy(e.currentTarget, () => Printer.test().then(() => this.render())));
     on('aident', (e) => this.saveSettings(e.currentTarget, ['Nama_Usaha', 'Tagline', 'Alamat', 'No_WA']));
     on('astruk', (e) => this.saveSettings(e.currentTarget, ['Catatan_Struk', 'Lebar_Kertas', 'Margin_Min', 'Email_Ringkasan']));
+    on('atoko', (e) => this.saveSettings(e.currentTarget, TOKO_F));
+    on('atlcopy', async () => { try { await navigator.clipboard.writeText(tokoLink()); } catch (err) { /* abaikan */ } toast('Link toko disalin'); });
+    on('atlshare', () => PO.shareLink());
+    $$('#abody [data-foto]').forEach((inp) => inp.onchange = async () => {
+      const f = inp.files[0]; inp.value = ''; if (!f) return;
+      const id = inp.dataset.foto, pv = $('#' + id + '_pv');
+      pv.innerHTML = '<span class="spin" style="color:var(--maroon)"></span>';
+      try { const url = await uploadFoto(f, 900, 0.92); $('#' + id).value = url; pv.innerHTML = '<img src="' + esc(url) + '" style="width:100%;height:100%;object-fit:contain">'; toast('Gambar terunggah — tekan Simpan'); }
+      catch (err) { pv.innerHTML = icon('image'); toast(err.message, 'error'); }
+    });
+    $$('#abody [data-fotodel]').forEach((b) => b.onclick = () => { const id = b.dataset.fotodel; $('#' + id).value = ''; $('#' + id + '_pv').innerHTML = icon('image'); b.remove(); });
     const lf = $('#alogof'); if (lf) lf.onchange = () => { const f = lf.files[0]; lf.value = ''; if (f) this.logo(f); };
     on('alogodel', async (e) => { if (!(await Modal.confirm('Hapus logo?', 'Struk dan aplikasi akan memakai inisial nama usaha.', { ok: 'Hapus', danger: true }))) return; const r = await api('uploadLogo', { logo: '', logoStruk: '', hapus: true }); if (!r.success) return toast(r.message, 'error'); await refreshMenu(true); toast('Logo dihapus'); this.render(); });
     on('aunew', () => this.user({}));
@@ -668,7 +700,7 @@ const Akun = {
     on('alog', async (e) => busy(e.currentTarget, async () => { const r = await api('log', {}); if (!r.success) return toast(r.message, 'error'); Modal.open({ title: 'Log aktivitas', cls: 'wide', body: '<div class="tbl-wrap"><table class="tbl"><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Detail</th></tr>' + r.data.map((l) => '<tr><td>' + fmtTgl(l.Waktu) + ' ' + fmtJam(l.Waktu) + '</td><td>' + esc(l.Username) + '</td><td>' + esc(l.Aksi) + '</td><td>' + esc(l.Detail) + '</td></tr>').join('') + '</table></div>' }); }));
   },
   saveSettings(btn, keys) {
-    const root = btn.closest('.card'), fields = keys.map((k) => ({ k, label: k.replace(/_/g, ' '), req: k === 'Nama_Usaha', type: k === 'Margin_Min' ? 'number' : k === 'Lebar_Kertas' ? 'select' : 'text' }));
+    const root = btn.closest('.card'), fields = keys.map((k) => (typeof k === 'object' ? k : { k, label: k.replace(/_/g, ' '), req: k === 'Nama_Usaha', type: k === 'Margin_Min' ? 'number' : k === 'Lebar_Kertas' ? 'select' : 'text' }));
     const data = readForm(root, fields);
     if (!validate(root, fields, data)) return;
     if (navigator.onLine === false) return toast('Menyimpan pengaturan butuh internet.', 'warn');

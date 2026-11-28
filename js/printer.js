@@ -42,6 +42,8 @@ const Receipt = {
     const wa = App.setting('No_WA', ''); if (wa) push('WA ' + wa, { a: 'c' });
     push(dash);
     push('No   : ' + trx.nota); push('Tgl  : ' + fmtTgl(trx.waktu) + ' ' + fmtJam(trx.waktu)); push('Kasir: ' + (trx.kasirNama || trx.kasir));
+    if (trx.namaPembeli) this.wrap('a.n. : ' + trx.namaPembeli, W).forEach((t) => push(t, { b: true }));
+    if (trx.pesananId) push('Pesanan online ' + trx.pesananId + (trx.cara === 'Antar' ? ' (diantar)' : ''));
     push(dash);
     trx.items.forEach((it) => {
       const title = it.nama + (it.isi ? ' isi ' + it.isi : '') + (it.varianNama ? ' - ' + it.varianNama : '');
@@ -54,6 +56,7 @@ const Receipt = {
     push(dash);
     push(this.lr('Subtotal', this.money(trx.subtotal), W));
     if (num(trx.diskon) > 0) push(this.lr(trx.promoNama || 'Diskon', '-' + this.money(trx.diskon), W));
+    if (num(trx.ongkir) > 0) push(this.lr('Ongkir', this.money(trx.ongkir), W));
     push(this.lr('TOTAL', this.money(trx.total), W), { b: true });
     push(this.lr(trx.metode, this.money(trx.metode === 'Tunai' ? trx.diterima : trx.total), W));
     if (trx.metode === 'Tunai') push(this.lr('Kembali', this.money(trx.kembalian), W));
@@ -67,6 +70,8 @@ const Receipt = {
     const push = (t, o = {}) => L.push(Object.assign({ a: 'l', t }, o));
     push('CATATAN DAPUR', { a: 'c', b: true, big: true });
     push(trx.nota, { a: 'c' }); push(fmtTgl(trx.waktu) + ' ' + fmtJam(trx.waktu), { a: 'c' });
+    if (trx.namaPembeli) this.wrap(String(trx.namaPembeli).toUpperCase(), Math.floor(W / 2)).forEach((t) => push(t, { a: 'c', b: true, big: true }));
+    if (trx.pesananId || trx.cara) push((trx.cara === 'Antar' ? 'ONLINE - DIANTAR' : 'ONLINE - DIAMBIL'), { a: 'c', b: true });
     push(dash);
     trx.items.forEach((it) => {
       this.wrap(it.qty + 'x ' + it.nama + (it.isi ? ' isi ' + it.isi : '') + (it.varianNama ? ' - ' + it.varianNama : ''), W).forEach((t) => push(t, { b: true }));
