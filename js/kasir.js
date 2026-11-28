@@ -225,7 +225,7 @@ const BoxDialog = {
         .map((x) => ({ ID: x.ID, Nama: x.Nama, img: '<span class="swatch has-img">' + prodImg(x) + '</span>' }));
     const labelIsi = pakeTopping ? 'topping' : 'isi';
     const st = {
-      paket: edit ? pakets.find((b) => b.ID === edit.paketId) || pakets[0] : (pakets.find((b) => num(b.Isi) === 6) || pakets[0]),
+      paket: edit ? pakets.find((b) => b.ID === edit.paketId) || pakets[0] : (pakets.length === 1 ? pakets[0] : null),   // pilih isi box dulu
       top: edit ? Object.assign({}, pakeTopping ? edit.topping : edit.isiProduk) : {},
       ucapanOn: !!(edit && edit.ucapan), ucapan: edit ? edit.ucapan || '' : '', keping: edit ? edit.keping || 1 : 1, kepingManual: !!edit, qty: edit ? edit.qty : 1
     };
@@ -242,6 +242,7 @@ const BoxDialog = {
       const n = isi(), f = filled(), full = n > 0 && f === n;
       $('#bx', m).innerHTML =
         '<div class="sec-label">1 • Pilih isi box</div><div class="tiles">' + pakets.map((b) => '<button class="tile' + (st.paket && b.ID === st.paket.ID ? ' on' : '') + '" data-pk="' + b.ID + '"><b>Isi ' + esc(b.Isi) + '</b><span>' + rp(b.Harga_Jual) + '</span></button>').join('') + '</div>' +
+        (!st.paket ? '<div class="notice" style="margin-top:16px;background:var(--paper);color:var(--text)">' + icon('box') + '<div>Pilih <b>isi box</b> dulu, lalu pilih ' + (pakeTopping ? 'topping' : 'isi roti') + '-nya.</div></div>' : ('' +
         (!tops.length && !pakeTopping ? '<div class="notice" style="margin-top:14px">' + icon('info') + '<div>Belum ada produk <b>satuan</b> aktif di kategori ini untuk mengisi box. Tambahkan di Kelola Menu.</div></div>' : '') +
         (tops.length ? '<div class="sec-label">2 • Pilih ' + (pakeTopping ? 'topping' : 'isi box') + ' <button class="pill" style="min-height:34px;text-transform:none;letter-spacing:0" id="bsatu">' + (pakeTopping ? 'Satu rasa untuk semua' : 'Semua isi sama') + '</button></div>' +
           '<div class="row between small" style="margin-bottom:6px"><b style="color:' + (full ? 'var(--ok)' : 'var(--maroon)') + '">' + f + ' / ' + n + ' terisi' + (full ? ' ✓' : '') + '</b><span class="muted">' + (f < n ? 'Tambah ' + (n - f) + ' lagi' : f > n ? 'Kelebihan ' + (f - n) : '') + '</span></div>' +
@@ -254,12 +255,12 @@ const BoxDialog = {
         '<div class="row between" style="margin-top:16px"><span class="flabel">Jumlah box</span><div class="step"><button id="bqm" aria-label="Kurangi">' + icon('minus', 'ico-sm') + '</button><span>' + st.qty + '</span><button id="bqp" aria-label="Tambah">' + icon('plus', 'ico-sm') + '</button></div></div>' +
         '<div class="summary"><div class="sumline"><span>Box isi ' + n + '</span><span>' + rp(st.paket && st.paket.Harga_Jual) + '</span></div>' +
         (st.ucapanOn && st.ucapan.trim() ? '<div class="sumline"><span>Tulisan ucapan × ' + st.keping + '</span><span>' + rp(st.keping * num(add.Harga_per_Keping)) + '</span></div>' : '') +
-        '<div class="tot"><span>Total item' + (st.qty > 1 ? ' (' + st.qty + ' box)' : '') + '</span><b>' + rp(price() * st.qty) + '</b></div></div>';
+        '<div class="tot"><span>Total item' + (st.qty > 1 ? ' (' + st.qty + ' box)' : '') + '</span><b>' + rp(price() * st.qty) + '</b></div></div>'));
       const ok = tops.length > 0 && full;
       const ucOk = !st.ucapanOn || st.ucapan.trim();
       const b = $('#badd', m); b.disabled = !(ok && ucOk && st.paket);
-      b.textContent = (edit ? 'Simpan perubahan — ' : 'Tambah ke pesanan — ') + rp(price() * st.qty);
-      $('#bhint', m).textContent = !ok ? 'Lengkapi ' + n + ' ' + labelIsi + ' dulu' : !ucOk ? 'Ketik tulisan ucapan atau matikan pilihan ucapan' : '';
+      b.textContent = !st.paket ? 'Pilih isi box dulu' : (edit ? 'Simpan perubahan — ' : 'Tambah ke pesanan — ') + rp(price() * st.qty);
+      $('#bhint', m).textContent = !st.paket ? '' : !ok ? 'Lengkapi ' + n + ' ' + labelIsi + ' dulu' : !ucOk ? 'Ketik tulisan ucapan atau matikan pilihan ucapan' : '';
       bind();
     };
     const bind = () => {
@@ -275,8 +276,8 @@ const BoxDialog = {
       const km = $('#bkm', m), kp = $('#bkp', m);
       if (km) km.onclick = () => { st.keping = Math.max(1, st.keping - 1); st.kepingManual = true; render(); };
       if (kp) kp.onclick = () => { st.keping = Math.min(20, st.keping + 1); st.kepingManual = true; render(); };
-      $('#bqm', m).onclick = () => { st.qty = Math.max(1, st.qty - 1); render(); };
-      $('#bqp', m).onclick = () => { st.qty++; render(); };
+      if ($('#bqm', m)) $('#bqm', m).onclick = () => { st.qty = Math.max(1, st.qty - 1); render(); };
+      if ($('#bqp', m)) $('#bqp', m).onclick = () => { st.qty++; render(); };
     };
     $('#badd', m).onclick = () => {
       const topText = tops.filter((t) => st.top[t.ID]).map((t) => t.Nama + ' ×' + st.top[t.ID]).join(', ');

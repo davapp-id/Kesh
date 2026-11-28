@@ -112,10 +112,10 @@ function renderShell() {
   const v = $('#view-app'), u = App.user;
   const items = navItems();
   const phone = App.isOwner ? [['kasir', 'Kasir'], ['riwayat', 'Riwayat'], ['laporan', 'Laporan'], ['lainnya', 'Lainnya'], ['akun', 'Akun']] : [['kasir', 'Kasir'], ['riwayat', 'Riwayat'], ['akun', 'Akun']];
-  v.innerHTML = '<div class="shell"><aside class="side" aria-label="Navigasi"><div class="brand" id="brand">' + brandMark() + '<div><b>Kesh</b><small>' + esc(App.setting('Nama_Usaha', 'Teras Visena')) + '</small></div></div>' +
+  v.innerHTML = '<div class="shell"><aside class="side" aria-label="Navigasi"><div class="brand" id="brand">' + brandMark() + '<div><b id="brandName">' + esc(App.setting('Nama_Usaha', 'Kesh')) + '</b></div></div>' +
     '<nav class="nav">' + items.map(([k, l]) => '<a href="#/' + k + '" data-nav="' + k + '">' + icon(k) + '<span>' + l + '</span><span class="nbadge" data-badge="' + k + '" hidden></span></a>').join('') + '</nav>' +
     '<div class="side-foot"><span class="avatar">' + esc((u.nama || '?')[0].toUpperCase()) + '</span><div class="who">' + esc(u.nama) + ' • ' + (App.isOwner ? 'Owner' : 'Kasir') + '</div><button class="btn btn-outline" id="sout" aria-label="Keluar">' + icon('logout', 'ico-sm') + '<span>Keluar</span></button></div></aside>' +
-    '<div class="main"><header class="topbar"><div class="m-brand" id="mbrand">' + brandMark() + '<span>Kesh</span></div><span class="title" id="topTitle">Kasir</span><span class="grow"></span><span id="stat"></span><span id="prn"></span></header>' +
+    '<div class="main"><header class="topbar"><div class="m-brand" id="mbrand">' + brandMark() + '<span id="mbrandName">' + esc(App.setting('Nama_Usaha', 'Kesh')) + '</span></div><span class="title" id="topTitle">Kasir</span><span class="grow"></span><span id="stat"></span><span id="prn"></span></header>' +
     '<div class="content" id="pages"></div></div></div>' +
     '<nav class="bnav" aria-label="Navigasi">' + phone.map(([k, l]) => '<a href="#/' + k + '" data-nav="' + k + '">' + icon(k === 'lainnya' ? 'menu' : k) + '<span>' + l + '</span><span class="nbadge" data-badge="' + k + '" hidden></span></a>').join('') + '</nav>';
   $('#sout').onclick = () => App.logout();
@@ -145,15 +145,24 @@ function renderStatus() {
   $$('[data-badge="riwayat"]').forEach((b) => { b.hidden = !(n || f); b.textContent = n + f; });
 }
 
+// Nama toko di sidebar: huruf mengecil otomatis bila namanya panjang
+function fitBrand() {
+  const n = String(App.setting('Nama_Usaha', 'Kesh')).length, el = $('#brandName');
+  if (el) el.style.fontSize = (n <= 9 ? 26 : n <= 13 ? 22 : n <= 18 ? 18 : 16) + 'px';
+  document.title = App.setting('Nama_Usaha', 'Kesh') + ' — Kasir';
+}
+
 async function startApp() {
   $('#splash').hidden = true; $('#view-login').hidden = true; $('#view-app').hidden = false;
   Cart.load();
   renderShell();
+  fitBrand();
   if (!location.hash || location.hash === '#/' || location.hash === '#') location.hash = '#/kasir'; else route();
   App.hooks.status = renderStatus;
   App.hooks.menuChanged = () => {
     $$('.brand-mark').forEach((b) => { b.outerHTML = brandMark(); });
-    const sm = $('#brand small'); if (sm) sm.textContent = App.setting('Nama_Usaha', 'Teras Visena');
+    ['#brandName', '#mbrandName'].forEach((id) => { const el = $(id); if (el) el.textContent = App.setting('Nama_Usaha', 'Kesh'); });
+    fitBrand();
     if (App.currentPage === 'kasir') Kasir.show(); else Kasir.renderCart();
   };
   App.hooks.ownerChanged = chainHook(App.hooks.ownerChanged, renderStatus);

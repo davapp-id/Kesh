@@ -5,7 +5,7 @@
    • Update berversi       → naikkan VERSION (pakai scripts/bump_version.py)
    Letakkan file ini di ROOT aplikasi (satu folder dengan index.html).
    ========================================================================== */
-const VERSION = 'kesh-v1.0.4';            // ← NAIKKAN setiap kali file frontend berubah
+const VERSION = 'kesh-v1.0.5';            // ← NAIKKAN setiap kali file frontend berubah
 const SPA = true;                        // true = 1 halaman (routing #), false = banyak halaman .html
 const OFFLINE_PAGE = 'offline.html';     // cadangan bila halaman belum pernah di-cache
 
@@ -15,14 +15,14 @@ const SHELL = [
   'index.html',
   'manifest.webmanifest',
   'offline.html',
-  'pwa.js?v=1.0.4',
-  'css/style.css?v=1.0.4',
-  'js/config.js?v=1.0.4',
-  'js/core.js?v=1.0.4',
-  'js/printer.js?v=1.0.4',
-  'js/kasir.js?v=1.0.4',
-  'js/owner.js?v=1.0.4',
-  'js/app.js?v=1.0.4',
+  'pwa.js?v=1.0.5',
+  'css/style.css?v=1.0.5',
+  'js/config.js?v=1.0.5',
+  'js/core.js?v=1.0.5',
+  'js/printer.js?v=1.0.5',
+  'js/kasir.js?v=1.0.5',
+  'js/owner.js?v=1.0.5',
+  'js/app.js?v=1.0.5',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/maskable-512.png',
