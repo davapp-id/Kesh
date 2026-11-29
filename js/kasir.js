@@ -136,9 +136,20 @@ const Kasir = {
       const harga = M.hargaMulai(p), mulai = p.Tipe_Jual === 'Box' || (p.Tipe_Jual === 'Varian' && M.varianOf(p.ID).length > 1);
       const tag = p.Tipe_Jual === 'Box' ? '<span class="tag">' + (p.Pakai_Topping === 'Y' ? 'Pilih topping' : 'Pilih isi') + '</span>' : (p.Tipe_Jual === 'Varian' ? '<span class="tag">Pilih varian</span>' : '');
       const habis = (p.Tipe_Jual === 'Box' && !M.paketOf(p.ID).length) || (p.Tipe_Jual === 'Varian' && !M.varianOf(p.ID).length);
-      return '<button class="prod' + (habis ? ' off' : '') + '" data-p="' + esc(p.ID) + '"><div class="ph">' + prodImg(p) + '</div>' + tag + '<div class="nm">' + esc(p.Nama) + '</div><div class="pr">' + (mulai ? '<span class="muted small" style="font-weight:500">mulai </span>' : '') + rp(harga) + '</div></button>';
+      return '<button class="prod' + (habis ? ' off' : '') + '" data-p="' + esc(p.ID) + '"><div class="ph">' + prodImg(p) + '</div>' + tag + (this.simple(p) ? '<span class="pcnt" data-pc="' + esc(p.ID) + '" hidden></span>' : '') + '<div class="nm">' + esc(p.Nama) + '</div><div class="pr">' + (mulai ? '<span class="muted small" style="font-weight:500">mulai </span>' : '') + rp(harga) + '</div></button>';
     }).join('');
     $$('[data-p]', g).forEach((b) => b.onclick = () => this.pick(M.produk(b.dataset.p)));
+    this.paintCounts();
+  },
+  // produk satuan tanpa pilihan: langsung masuk keranjang, angka di sudut = jumlah di keranjang
+  simple(p) { return p.Tipe_Jual === 'Satuan' && p.Pakai_Opsi !== 'Y' && p.Pakai_Ucapan !== 'Y'; },
+  paintCounts(bump) {
+    const c = {}; Cart.items.forEach((it) => { if (it.sig === 'S|' + it.produkId) c[it.produkId] = (c[it.produkId] || 0) + num(it.qty); });
+    $$('[data-pc]').forEach((b) => {
+      const n = c[b.dataset.pc] || 0; b.hidden = !n; b.textContent = n;
+      b.closest('.prod').classList.toggle('in-cart', n > 0);
+      if (bump === b.dataset.pc) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+    });
   },
   pick(p) {
     if (!p) return;
@@ -146,7 +157,8 @@ const Kasir = {
     if (p.Tipe_Jual === 'Box') return BoxDialog.open(p);
     if (p.Tipe_Jual === 'Varian' || p.Pakai_Opsi === 'Y' || p.Pakai_Ucapan === 'Y') return ItemDialog.open(p);
     Cart.add({ sig: 'S|' + p.ID, produkId: p.ID, nama: p.Nama, kategoriId: p.ID_Kategori, tipe: 'Satuan', harga: num(p.Harga_Jual), qty: 1, subtotal: num(p.Harga_Jual) });
-    toast(p.Nama + ' ditambahkan', 'ok', 1200);
+    this.paintCounts(p.ID);
+    if (navigator.vibrate) navigator.vibrate(15);
   },
   cartBody() {
     if (!Cart.items.length) return '<div class="empty">' + icon('kasir') + '<div>Belum ada pesanan.<br><span class="small">Ketuk produk untuk menambahkan.</span></div></div>';
@@ -181,6 +193,7 @@ const Kasir = {
     $$('[data-clear]', root).forEach((b) => b.onclick = async () => { if (Cart.items.length && await Modal.confirm('Kosongkan pesanan?', 'Semua item di keranjang akan dihapus.', { ok: 'Kosongkan', danger: true })) Cart.clear(); });
   },
   renderCart() {
+    this.paintCounts();
     const el = $('#kcart'); if (!el) return;
     el.innerHTML = '<div class="cart-head"><div><h3>Pesanan</h3><div class="muted small">' + Cart.count() + ' item</div></div><button class="linkbtn" data-clear style="color:var(--bad)">Kosongkan</button></div>' +
       '<div class="cart-list">' + this.cartBody() + '</div><div class="cart-foot">' + this.cartFoot() + '</div>';

@@ -111,13 +111,17 @@ function navItems() { return NAV.filter((n) => !n[2] || App.isOwner); }
 function renderShell() {
   const v = $('#view-app'), u = App.user;
   const items = navItems();
-  const phone = App.isOwner ? [['kasir', 'Kasir'], ['pesanan', 'Pesanan'], ['riwayat', 'Riwayat'], ['laporan', 'Laporan'], ['lainnya', 'Lainnya']] : [['kasir', 'Kasir'], ['pesanan', 'Pesanan'], ['riwayat', 'Riwayat'], ['akun', 'Akun']];
+  // HP: tombol Kasir besar di tengah, menu lain di kiri & kanan
+  const side = App.isOwner ? [[['pesanan', 'Pesanan'], ['riwayat', 'Riwayat']], [['laporan', 'Laporan'], ['lainnya', 'Lainnya']]] : [[['pesanan', 'Pesanan'], ['riwayat', 'Riwayat']], [['akun', 'Akun']]];
+  const bn = ([k, l]) => '<a href="#/' + k + '" data-nav="' + k + '">' + icon(k === 'lainnya' ? 'menu' : k) + '<span>' + l + '</span><span class="nbadge" data-badge="' + k + '" hidden></span></a>';
   v.innerHTML = '<div class="shell"><aside class="side" aria-label="Navigasi"><div class="brand" id="brand">' + brandMark() + '<div><b id="brandName">' + esc(App.setting('Nama_Usaha', 'Kesh')) + '</b></div></div>' +
     '<nav class="nav">' + items.map(([k, l]) => '<a href="#/' + k + '" data-nav="' + k + '">' + icon(k) + '<span>' + l + '</span><span class="nbadge" data-badge="' + k + '" hidden></span></a>').join('') + '</nav>' +
     '<div class="side-foot"><span class="avatar">' + esc((u.nama || '?')[0].toUpperCase()) + '</span><div class="who">' + esc(u.nama) + ' • ' + (App.isOwner ? 'Owner' : 'Kasir') + '</div><button class="btn btn-outline" id="sout" aria-label="Keluar">' + icon('logout', 'ico-sm') + '<span>Keluar</span></button></div></aside>' +
     '<div class="main"><header class="topbar"><div class="m-brand" id="mbrand">' + brandMark() + '<span id="mbrandName">' + esc(App.setting('Nama_Usaha', 'Kesh')) + '</span></div><span class="title" id="topTitle">Kasir</span><span class="grow"></span><span id="stat"></span><span id="prn"></span></header>' +
     '<div class="content" id="pages"></div></div></div>' +
-    '<nav class="bnav" aria-label="Navigasi">' + phone.map(([k, l]) => '<a href="#/' + k + '" data-nav="' + k + '">' + icon(k === 'lainnya' ? 'menu' : k) + '<span>' + l + '</span><span class="nbadge" data-badge="' + k + '" hidden></span></a>').join('') + '</nav>';
+    '<nav class="bnav" aria-label="Navigasi"><div class="bn-side">' + side[0].map(bn).join('') + '</div>' +
+    '<a href="#/kasir" data-nav="kasir" class="bn-main" aria-label="Kasir"><span class="bn-btn">' + icon('kasir') + '</span><span>Kasir</span></a>' +
+    '<div class="bn-side">' + side[1].map(bn).join('') + '</div></nav>';
   $('#sout').onclick = () => App.logout();
   $$('.bnav [data-nav="lainnya"]').forEach((a) => a.onclick = (e) => {
     e.preventDefault();

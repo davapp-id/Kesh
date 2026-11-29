@@ -494,3 +494,21 @@ input[type=range] { width: 100%; accent-color: var(--maroon); }
   .bx-title { font-size: 18px; }
   .hide-xs { display: none; }
 }
+
+/* ---------- v1.3.0: tombol Kasir besar di tengah (HP) & jumlah di kartu produk ---------- */
+@media (max-width: 599px) {
+  .bnav { align-items: stretch; }
+  .bn-side { flex: 1; display: flex; min-width: 0; }
+  .bnav .bn-main { flex: 0 0 84px; justify-content: flex-end; padding-bottom: 8px; gap: 4px; color: var(--maroon); font-weight: 700; }
+  .bnav .bn-main::after { display: none; }
+  .bn-btn { width: 58px; height: 58px; margin-top: -30px; margin-bottom: 2px; border-radius: 50%; background: var(--maroon); color: #FBF4E6; display: grid; place-items: center; box-shadow: 0 6px 16px rgba(74, 24, 32, .38), 0 0 0 5px var(--surface); transition: transform .15s, background .15s; }
+  .bn-btn .ico { width: 28px; height: 28px; }
+  .bn-main:active .bn-btn { transform: scale(.94); }
+  .bnav .bn-main.active .bn-btn { background: linear-gradient(145deg, #6B2A33, var(--maroon) 60%); box-shadow: 0 6px 16px rgba(74, 24, 32, .45), 0 0 0 5px var(--surface), 0 0 0 7px var(--gold); }
+  .bnav .bn-main:not(.active) .bn-btn { background: #7A3A42; }
+  .cartbar { bottom: calc(var(--nav-h) + 16px + var(--safe-b)); }
+}
+.pcnt { position: absolute; top: 2px; right: 2px; z-index: 2; min-width: 32px; height: 32px; padding: 0 8px; border-radius: 99px; background: var(--maroon); color: #FBF4E6; font-weight: 800; font-size: 16px; display: grid; place-items: center; box-shadow: 0 3px 8px rgba(74, 24, 32, .35), 0 0 0 3px var(--surface); }
+.pcnt.pop { animation: pcpop .28s ease-out; }
+@keyframes pcpop { 0% { transform: scale(.6); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.prod.in-cart { border-color: var(--caramel); box-shadow: 0 0 0 1px var(--caramel), var(--shadow); }
