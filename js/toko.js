@@ -138,13 +138,17 @@ function render() {
     (t.Online_Info ? '<div class="wrapx"><div class="note">' + ic('info') + '<div>' + esc(t.Online_Info).replace(/\n/g, '<br>') + '</div></div></div>' : '') +
     '<div class="howto wrapx"><div><b>1</b>Pilih menu</div><div><b>2</b>Isi nama & WA</div><div><b>3</b>Ambil / diantar</div></div>' +
     '<nav class="cats" id="cats" aria-label="Kategori"><div class="cats-in">' + cats.map((k) => '<button class="cat' + (k.ID === S.cat ? ' on' : '') + '" data-cat="' + esc(k.ID) + '">' + esc(k.Nama) + '</button>').join('') + '</div></nav>' +
-    '<main class="wrapx" id="menu">' + cats.map((k) => '<section class="sec" id="sec-' + esc(k.ID) + '" data-sec="' + esc(k.ID) + '"><h2>' + esc(k.Nama) + '</h2><div class="grid">' +
-      S.visible().filter((p) => p.ID_Kategori === k.ID).map(card).join('') + '</div></section>').join('') +
+    '<main class="wrapx" id="menu">' + cats.map((k) => {
+      const ps = S.visible().filter((p) => p.ID_Kategori === k.ID), panels = ps.filter(TBox.is), others = ps.filter((p) => !TBox.is(p));
+      return '<section class="sec" id="sec-' + esc(k.ID) + '" data-sec="' + esc(k.ID) + '"><h2>' + esc(k.Nama) + '</h2>' + panels.map((p) => TBox.html(p)).join('') +
+        (others.length ? (panels.length ? '<h3 class="sub-h">Lainnya</h3>' : '') + '<div class="grid">' + others.map(card).join('') + '</div>' : '') + '</section>';
+    }).join('') +
       (!cats.length ? '<div class="empty">Menu belum tersedia. Silakan hubungi kami lewat WhatsApp.</div>' : '') + '</main>' +
     lokasiHtml() +
     '<footer class="foot">' + esc(nama) + (t.Alamat ? ' · ' + esc(t.Alamat) : '') + '<br><span>Pesanan online diproses lewat aplikasi kasir Kesh</span></footer>' +
     '<div class="cartbar" id="cartbar" hidden></div>';
   bindMain();
+  TBox.bindAll();
   renderBar();
   paintCounts();
 }
@@ -294,6 +298,120 @@ function openProduct(p, edit) {
   draw();
 }
 
+// ---------------------------------------------------------------- donat box langsung di halaman (tanpa jendela pilih)
+// Ukuran box di atas (ikut menempel saat digulir) → ketuk foto donat untuk memilih rasa.
+const TBox = {
+  st: {},
+  is(p) { return !!p && p.Tipe_Jual === 'Box' && p.Pakai_Topping === 'Y' && S.paketOf(p.ID).length > 0; },
+  fresh(pid) { const pk = S.paketOf(pid); return { paket: pk.length === 1 ? pk[0].ID : '', top: {}, ucOn: false, uc: '', keping: 1, kepManual: false, qty: 1, one: false, edit: null }; },
+  get(pid) { return this.st[pid] || (this.st[pid] = this.fresh(pid)); },
+  paket(pid) { return S.paketOf(pid).find((b) => b.ID === this.get(pid).paket) || null; },
+  isi(pid) { const b = this.paket(pid); return b ? num(b.Isi) : 0; },
+  filled(pid) { return Object.values(this.get(pid).top).reduce((a, n) => a + n, 0); },
+  maxC() { return num(S.menu.addon && S.menu.addon.Maks_Karakter) || 15; },
+  ucAktif(p) { const st = this.get(p.ID); return !!(p.Pakai_Ucapan === 'Y' && S.menu.addon && st.ucOn && st.uc.trim()); },
+  price(p) { const st = this.get(p.ID), b = this.paket(p.ID); return num(b && b.Harga_Jual) + (this.ucAktif(p) ? st.keping * num(S.menu.addon.Harga_per_Keping) : 0); },
+  html(p) {
+    const tops = S.toppings();
+    return '<div class="tbx" data-tbx="' + esc(p.ID) + '" id="tbx-' + esc(p.ID) + '">' +
+      '<div class="tbx-head"><div class="tbx-t"><b>' + esc(p.Nama) + '</b><span>Pilih ukuran box, lalu ketuk foto donat</span></div>' +
+        '<div class="tbx-sizes" style="--n:' + Math.min(4, S.paketOf(p.ID).length) + '">' + S.paketOf(p.ID).map((b) => '<button class="tbx-size" data-k="' + esc(b.ID) + '"><b>Isi ' + esc(b.Isi) + '</b><span>' + rp(b.Harga_Jual) + '</span></button>').join('') + '</div>' +
+        '<div class="tbx-bar"><div class="tbx-prog"><div class="tbx-pt"><b data-r="count"></b><small data-r="hint"></small></div><div class="prog"><i data-r="bar"></i></div></div>' +
+        (S.open() ? '<button class="btn pri" data-r="add"></button>' : '') + '</div></div>' +
+      (p.Deskripsi ? '<p class="tbx-desc">' + esc(p.Deskripsi) + '</p>' : '') +
+      '<div class="tbx-tools"><button class="lnk" data-r="one"></button><button class="lnk" data-r="reset">Ulangi</button></div>' +
+      '<div class="fills tbx-grid" data-r="grid">' + (tops.length ? tops.map((t) => '<div class="fill" data-c="' + esc(t.ID) + '"><button type="button" class="fill-img" data-t="' + esc(t.ID) + '" aria-label="Tambah ' + esc(t.Nama) + '"' + (!t.Foto_URL && t.Warna ? ' style="background:' + esc(t.Warna) + '"' : '') + '>' + (t.Foto_URL ? img(t.Foto_URL, t.Nama) : '') + '<span class="fill-n" hidden></span></button><div class="fill-nm">' + esc(t.Nama) + '</div>' +
+        '<div class="step"><button type="button" data-m="' + esc(t.ID) + '" aria-label="Kurangi ' + esc(t.Nama) + '">' + ic('minus') + '</button><span>0</span><button type="button" data-t="' + esc(t.ID) + '" aria-label="Tambah ' + esc(t.Nama) + '">' + ic('plus') + '</button></div></div>').join('') : '<div class="note">Rasa topping belum tersedia.</div>') + '</div>' +
+      '<div data-r="extra"></div></div>';
+  },
+  bindAll() { $$('[data-tbx]').forEach((root) => { const p = S.produk(root.dataset.tbx); if (p) { this.bind(root, p); this.refresh(root, p); this.extra(root, p); } }); setCatsH(); },
+  bind(root, p) {
+    const st = () => this.get(p.ID);
+    $$('[data-k]', root).forEach((b) => b.onclick = () => {
+      const s = st(); s.paket = b.dataset.k; let f = this.filled(p.ID); const n = this.isi(p.ID);
+      for (const id of Object.keys(s.top).reverse()) while (f > n && s.top[id] > 0) { s.top[id]--; f--; }
+      this.refresh(root, p); this.extra(root, p);
+    });
+    $$('[data-t]', root).forEach((b) => b.onclick = () => {
+      const s = st(), n = this.isi(p.ID), id = b.dataset.t;
+      if (!S.open()) return toast('Toko online sedang tutup.', 'bad');
+      if (!n) return toast('Pilih ukuran box dulu (di atas)', 'bad', 1800);
+      if (s.one) { s.top = { [id]: n }; s.one = false; }
+      else if (this.filled(p.ID) < n) s.top[id] = (s.top[id] || 0) + 1;
+      else return toast('Box sudah penuh (' + n + ' donat)', 'bad', 1500);
+      this.refresh(root, p);
+    });
+    $$('[data-m]', root).forEach((b) => b.onclick = () => { const s = st(), id = b.dataset.m; s.top[id] = Math.max(0, (s.top[id] || 0) - 1); this.refresh(root, p); });
+    $('[data-r="one"]', root).onclick = () => { if (!this.isi(p.ID)) return toast('Pilih ukuran box dulu', 'bad', 1500); st().one = !st().one; this.refresh(root, p); };
+    $('[data-r="reset"]', root).onclick = () => { this.st[p.ID] = this.fresh(p.ID); this.refresh(root, p); this.extra(root, p); };
+    const add = $('[data-r="add"]', root); if (add) add.onclick = () => this.add(root, p);
+  },
+  refresh(root, p) {
+    const s = this.get(p.ID), n = this.isi(p.ID), f = this.filled(p.ID), full = n > 0 && f === n;
+    $$('[data-k]', root).forEach((b) => b.classList.toggle('on', b.dataset.k === s.paket));
+    const grid = $('[data-r="grid"]', root); grid.classList.toggle('locked', !n); grid.classList.toggle('one', s.one);
+    $$('[data-c]', root).forEach((c) => {
+      const k = s.top[c.dataset.c] || 0, badge = $('.fill-n', c);
+      c.classList.toggle('on', k > 0); badge.hidden = !k; badge.textContent = k; $('.step span', c).textContent = k;
+      $('[data-m]', c).disabled = !k; $('.step [data-t]', c).disabled = !n || f >= n;
+    });
+    const cnt = $('[data-r="count"]', root); cnt.textContent = n ? f + ' / ' + n + ' dipilih' + (full ? ' ✓' : '') : 'Pilih ukuran box'; cnt.classList.toggle('ok', full);
+    $('[data-r="hint"]', root).textContent = !n ? 'lalu ketuk foto donat' : s.one ? 'Ketuk 1 rasa untuk semua' : f < n ? 'tambah ' + (n - f) + ' lagi' : 'Sudah pas!';
+    $('[data-r="bar"]', root).style.width = (n ? Math.min(100, f / n * 100) : 0) + '%';
+    const one = $('[data-r="one"]', root); one.hidden = !n; one.textContent = s.one ? 'Batal pilih satu rasa' : 'Satu rasa untuk semua';
+    $('[data-r="reset"]', root).textContent = s.edit ? 'Batal ubah' : 'Ulangi';
+    const add = $('[data-r="add"]', root);
+    if (add) { add.disabled = !(full && !(s.ucOn && !s.uc.trim())); add.innerHTML = (s.edit ? 'Simpan' : ic('plus', 'ic-s') + 'Keranjang') + (n ? ' · ' + rp(this.price(p) * s.qty) : ''); }
+  },
+  extra(root, p) {
+    const el = $('[data-r="extra"]', root), s = this.get(p.ID), add = S.menu.addon;
+    if (!this.isi(p.ID)) { el.innerHTML = ''; return; }
+    const step = (k, v, min, lbl) => '<div class="step"><button type="button" data-x="' + k + '" data-d="-1" aria-label="Kurangi ' + lbl + '"' + (v > min ? '' : ' disabled') + '>' + ic('minus') + '</button><span data-v="' + k + '">' + v + '</span><button type="button" data-x="' + k + '" data-d="1" aria-label="Tambah ' + lbl + '">' + ic('plus') + '</button></div>';
+    el.innerHTML = (p.Pakai_Ucapan === 'Y' && add ? '<label class="toggle"><input type="checkbox" data-x="ucon"' + (s.ucOn ? ' checked' : '') + '><span class="tg"></span><span><b>Tambah tulisan di coklat</b><br><small>' + rp(add.Harga_per_Keping) + ' per keping · cocok untuk ulang tahun</small></span></label>' +
+      (s.ucOn ? '<input class="in" data-x="uc" maxlength="60" placeholder="Contoh: HBD Sinta" value="' + esc(s.uc) + '"><div class="row-b"><span class="hint">Maks ' + this.maxC() + ' huruf per keping</span><span class="kep"><small>Keping</small>' + step('kep', s.keping, 1, 'keping') + '</span></div><div class="plaque" data-x="plq"' + (s.uc.trim() ? '' : ' hidden') + '>' + esc(s.uc) + '</div>' : '') : '') +
+      '<div class="row-b qty"><b>Jumlah box</b>' + step('qty', s.qty, 1, 'jumlah box') + '</div>';
+    const on = $('[data-x="ucon"]', el); if (on) on.onchange = () => { s.ucOn = on.checked; this.extra(root, p); this.refresh(root, p); if (on.checked) setTimeout(() => { const i = $('[data-x="uc"]', root); if (i) i.focus(); }, 40); };
+    const uc = $('[data-x="uc"]', el); if (uc) uc.oninput = () => {
+      s.uc = uc.value; if (!s.kepManual) s.keping = Math.max(1, Math.ceil(s.uc.trim().length / this.maxC()));
+      $('[data-v="kep"]', el).textContent = s.keping; const pl = $('[data-x="plq"]', el); pl.hidden = !s.uc.trim(); pl.textContent = s.uc; this.refresh(root, p);
+    };
+    $$('button[data-x]', el).forEach((b) => b.onclick = () => {
+      const d = num(b.dataset.d);
+      if (b.dataset.x === 'kep') { s.keping = Math.max(1, Math.min(20, s.keping + d)); s.kepManual = true; }
+      else s.qty = Math.max(1, Math.min(50, s.qty + d));
+      this.extra(root, p); this.refresh(root, p);
+    });
+  },
+  edit(p, it) {
+    this.st[p.ID] = Object.assign(this.fresh(p.ID), { paket: it.paketId, top: Object.assign({}, it.topping), ucOn: !!it.ucapan, uc: it.ucapan || '', keping: it.keping || 1, kepManual: true, qty: it.qty, edit: it.key });
+    const root = $('#tbx-' + CSS.escape(p.ID)); if (!root) return;
+    this.refresh(root, p); this.extra(root, p);
+    window.scrollTo({ top: root.getBoundingClientRect().top + window.scrollY - (($('#cats') || {}).offsetHeight || 0) - 8, behavior: 'smooth' });
+    toast('Ubah pilihan, lalu tekan Simpan', 'ok', 2200);
+  },
+  add(root, p) {
+    const s = this.get(p.ID), b = this.paket(p.ID);
+    if (!S.open()) return toast('Toko online sedang tutup.', 'bad');
+    if (!b || this.filled(p.ID) !== this.isi(p.ID)) return;
+    const top = Object.fromEntries(Object.entries(s.top).filter(([, v]) => v > 0));
+    const text = S.toppings().filter((t) => top[t.ID]).map((t) => t.Nama + ' ×' + top[t.ID]).join(', ');
+    const uc = this.ucAktif(p) ? s.uc.trim() : '';
+    const it = { key: s.edit || uuid(), produkId: p.ID, nama: p.Nama, foto: p.Foto_URL || '', paketId: b.ID, isi: num(b.Isi), topping: top, isiProduk: {}, toppingText: text, varianId: '', varianNama: '', opsi: [], opsiText: '', ucapan: uc, keping: uc ? s.keping : 0, harga: this.price(p), qty: s.qty };
+    it.sig = [it.produkId, it.paketId, '', JSON.stringify(top), '{}', '', uc, it.keping].join('|');
+    const i = s.edit ? S.cart.findIndex((x) => x.key === s.edit) : -1;
+    if (i >= 0) S.cart[i] = it;
+    else { const same = S.cart.find((x) => x.sig === it.sig); if (same) same.qty = Math.min(50, same.qty + it.qty); else S.cart.push(it); }
+    S.saveCart();
+    toast((s.edit ? 'Diubah: ' : 'Masuk keranjang: ') + 'box isi ' + b.Isi + ' ✓', 'ok', 1800);
+    this.st[p.ID] = this.fresh(p.ID);
+    this.refresh(root, p); this.extra(root, p);
+    const y = root.getBoundingClientRect().top + window.scrollY - (($('#cats') || {}).offsetHeight || 0) - 8;
+    if (window.scrollY > y) window.scrollTo({ top: y, behavior: 'smooth' });
+  }
+};
+function setCatsH() { const c = $('#cats'); if (c) document.documentElement.style.setProperty('--cats', c.offsetHeight + 'px'); }
+window.addEventListener('resize', setCatsH);
+
 // ---------------------------------------------------------------- keranjang
 function itemLine(it) { return it.nama + (it.isi ? ' isi ' + it.isi : '') + (it.varianNama ? ' — ' + it.varianNama : ''); }
 function openCart() {
@@ -309,7 +427,7 @@ function openCart() {
     $$('[data-inc]', ov).forEach((b) => b.onclick = () => { const it = S.cart.find((x) => x.key === b.dataset.inc); it.qty = Math.min(50, it.qty + 1); S.saveCart(); draw(); });
     $$('[data-dec]', ov).forEach((b) => b.onclick = () => { const it = S.cart.find((x) => x.key === b.dataset.dec); it.qty--; if (it.qty <= 0) S.cart = S.cart.filter((x) => x !== it); S.saveCart(); draw(); });
     $$('[data-del]', ov).forEach((b) => b.onclick = () => { S.cart = S.cart.filter((x) => x.key !== b.dataset.del); S.saveCart(); draw(); });
-    $$('[data-edit]', ov).forEach((b) => b.onclick = () => { const it = S.cart.find((x) => x.key === b.dataset.edit); Sheet.close(); setTimeout(() => openProduct(S.produk(it.produkId), it), 260); });
+    $$('[data-edit]', ov).forEach((b) => b.onclick = () => { const it = S.cart.find((x) => x.key === b.dataset.edit), p = S.produk(it.produkId); Sheet.close(); setTimeout(() => (TBox.is(p) ? TBox.edit(p, it) : openProduct(p, it)), 260); });
     const nx = $('#cnext', ov); if (nx) nx.onclick = () => openCheckout();
   };
   draw();

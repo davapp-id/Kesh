@@ -99,7 +99,7 @@ const Kasir = {
       '<div class="pos-tools"><label class="search">' + icon('search') + '<input class="input" id="kq" type="search" placeholder="Cari produk…" aria-label="Cari produk"></label><span class="hide-m muted small" id="kdate"></span></div>' +
       '<div class="pills" id="kcats" role="tablist"></div>' +
       '<div id="kmenuwarn"></div>' +
-      '<div class="prod-grid" id="kgrid"></div></div>' +
+      '<div id="kbx"></div><div class="prod-grid" id="kgrid"></div></div>' +
       '<aside class="card cart-panel" id="kcart" aria-label="Pesanan"></aside></div>' +
       '<div class="cartbar" id="kbar" hidden><div class="grow" id="kbarinfo"></div><button class="btn btn-sm" id="kbarlihat">Lihat</button><button class="btn" id="kbarpay">Bayar</button></div>';
   },
@@ -127,6 +127,10 @@ const Kasir = {
     if (!App.menu) { g.innerHTML = Array(8).fill('<div class="prod"><div class="ph skel"></div><div class="skel" style="height:14px;margin:4px"></div><div class="skel" style="height:14px;width:50%;margin:4px"></div></div>').join(''); return; }
     let list = M.list('produk').slice().sort((a, b) => num(a.Urutan) - num(b.Urutan));
     list = this.q ? list.filter((p) => String(p.Nama).toLowerCase().includes(this.q)) : list.filter((p) => p.ID_Kategori === this.cat);
+    // donat box bertopping → langsung tampil di halaman (pilih box di atas, topping besar di bawah)
+    const bxs = this.q ? [] : BoxPanel.products(this.cat);
+    BoxPanel.render($('#kbx'), bxs);
+    if (bxs.length) { list = list.filter((p) => !bxs.includes(p)); if (!list.length) { g.innerHTML = ''; return; } $('#kbx').insertAdjacentHTML('beforeend', '<div class="sec-label bx-lain">Produk lain</div>'); }
     if (!list.length) { g.innerHTML = '<div class="empty" style="grid-column:1/-1">' + icon('search') + '<div>Produk tidak ditemukan.</div></div>'; return; }
     g.innerHTML = list.map((p) => {
       const harga = M.hargaMulai(p), mulai = p.Tipe_Jual === 'Box' || (p.Tipe_Jual === 'Varian' && M.varianOf(p.ID).length > 1);
@@ -138,6 +142,7 @@ const Kasir = {
   },
   pick(p) {
     if (!p) return;
+    if (BoxPanel.isPanel(p)) return BoxPanel.goTo(p);
     if (p.Tipe_Jual === 'Box') return BoxDialog.open(p);
     if (p.Tipe_Jual === 'Varian' || p.Pakai_Opsi === 'Y' || p.Pakai_Ucapan === 'Y') return ItemDialog.open(p);
     Cart.add({ sig: 'S|' + p.ID, produkId: p.ID, nama: p.Nama, kategoriId: p.ID_Kategori, tipe: 'Satuan', harga: num(p.Harga_Jual), qty: 1, subtotal: num(p.Harga_Jual) });
@@ -169,7 +174,7 @@ const Kasir = {
     $$('[data-inc]', root).forEach((b) => b.onclick = () => { const it = Cart.items.find((x) => x.key === b.dataset.inc); Cart.setQty(it.key, it.qty + 1); });
     $$('[data-dec]', root).forEach((b) => b.onclick = () => { const it = Cart.items.find((x) => x.key === b.dataset.dec); Cart.setQty(it.key, it.qty - 1); });
     $$('[data-del]', root).forEach((b) => b.onclick = () => Cart.setQty(b.dataset.del, 0));
-    $$('[data-edit]', root).forEach((b) => b.onclick = () => { const it = Cart.items.find((x) => x.key === b.dataset.edit); const p = M.produk(it.produkId); if (!p) return toast('Produk sudah tidak ada di menu.', 'warn'); if (it.tipe === 'Box') BoxDialog.open(p, it); else ItemDialog.open(p, it); });
+    $$('[data-edit]', root).forEach((b) => b.onclick = () => { const it = Cart.items.find((x) => x.key === b.dataset.edit); const p = M.produk(it.produkId); if (!p) return toast('Produk sudah tidak ada di menu.', 'warn'); if (BoxPanel.isPanel(p)) { if (this._sheet && this._sheet.isConnected) this._sheet.close(); BoxPanel.edit(p, it); } else if (it.tipe === 'Box') BoxDialog.open(p, it); else ItemDialog.open(p, it); });
     $$('[data-kode]', root).forEach((b) => b.onclick = async () => { const v = await Modal.prompt('Kode promo', 'Ketik kode promo', { value: Cart.kode, ok: 'Pakai' }); if (v === null) return; Cart.kode = v.toUpperCase(); Cart.save(); if (v && !Cart.totals().best) toast('Kode promo tidak berlaku untuk pesanan ini.', 'warn'); });
     $$('[data-manual]', root).forEach((b) => b.onclick = () => this.manualDiscount());
     $$('[data-pay]', root).forEach((b) => b.onclick = () => this.pay());
@@ -212,6 +217,138 @@ async function ownerPinCheck() {
   });
   return pin ? 'owner' : null;
 }
+
+// ---------------------------------------------------------------- donat box langsung di halaman kasir
+// Pilih ukuran box di atas (tetap terlihat saat menggulir) → ketuk foto donat untuk menambah topping.
+// Sebelum box dipilih, foto topping abu-abu dan tidak bisa dipilih.
+const BoxPanel = {
+  st: null,
+  isPanel(p) { return !!p && p.Tipe_Jual === 'Box' && p.Pakai_Topping === 'Y' && M.paketOf(p.ID).length > 0; },
+  products(cat) { return M.list('produk').filter((p) => p.ID_Kategori === cat && this.isPanel(p)).sort((a, b) => num(a.Urutan) - num(b.Urutan)); },
+  fresh(pid) { const pk = M.paketOf(pid); return { pid, paket: pk.length === 1 ? pk[0].ID : '', top: {}, ucOn: false, uc: '', keping: 1, kepManual: false, qty: 1, one: false, edit: null }; },
+  p() { return M.produk(this.st.pid); },
+  paket() { return M.paketOf(this.st.pid).find((b) => b.ID === this.st.paket) || null; },
+  isi() { const b = this.paket(); return b ? num(b.Isi) : 0; },
+  filled() { return Object.values(this.st.top).reduce((a, n) => a + n, 0); },
+  maxC() { const a = M.addonUcapan(); return num(a && a.Maks_Karakter) || 15; },
+  ucAktif() { const p = this.p(); return !!(p && p.Pakai_Ucapan === 'Y' && M.addonUcapan() && this.st.ucOn && this.st.uc.trim()); },
+  price() { const b = this.paket(), a = M.addonUcapan(); return num(b && b.Harga_Jual) + (this.ucAktif() ? this.st.keping * num(a.Harga_per_Keping) : 0); },
+  goTo(p) {
+    Kasir.cat = p.ID_Kategori; Kasir.q = ''; const q = $('#kq'); if (q) q.value = '';
+    if (!this.st || this.st.pid !== p.ID) this.st = this.fresh(p.ID);
+    Kasir.renderCats(); Kasir.renderGrid(); this.scrollTop();
+  },
+  edit(p, it) {
+    this.st = Object.assign(this.fresh(p.ID), { paket: it.paketId, top: Object.assign({}, it.topping), ucOn: !!it.ucapan, uc: it.ucapan || '', keping: it.keping || 1, kepManual: true, qty: it.qty, edit: it.key });
+    Kasir.cat = p.ID_Kategori; Kasir.q = ''; const q = $('#kq'); if (q) q.value = '';
+    Kasir.renderCats(); Kasir.renderGrid(); this.scrollTop();
+    toast('Ubah pilihan box, lalu tekan Simpan', 'info', 2200);
+  },
+  scrollTop() { const el = $('#kbx'); if (!el) return; const y = el.getBoundingClientRect().top + window.scrollY - (($('.topbar') || {}).offsetHeight || 0) - 8; if (window.scrollY > y) window.scrollTo({ top: y, behavior: 'smooth' }); },
+  render(root, ps) {
+    if (!root) return;
+    if (!ps.length) { root.innerHTML = ''; root.hidden = true; return; }
+    root.hidden = false;
+    if (!this.st || !ps.some((p) => p.ID === this.st.pid)) this.st = this.fresh(ps[0].ID);
+    const p = this.p(), st = this.st, tops = M.toppings();
+    document.documentElement.style.setProperty('--tb', (($('.topbar') || {}).offsetHeight || 0) + 'px');
+    root.innerHTML = '<section class="bx" aria-label="' + esc(p.Nama) + '">' +
+      '<div class="bx-head">' +
+        (ps.length > 1 ? '<div class="pills bx-prods">' + ps.map((x) => '<button class="pill' + (x.ID === st.pid ? ' active' : '') + '" data-bxp="' + esc(x.ID) + '">' + esc(x.Nama) + '</button>').join('') + '</div>' : '') +
+        '<div class="bx-sizes" role="radiogroup" aria-label="Pilih isi box" style="--n:' + Math.min(4, M.paketOf(st.pid).length) + '">' + M.paketOf(st.pid).map((b) => '<button class="bx-size" role="radio" data-bxk="' + esc(b.ID) + '"><b>Isi ' + esc(b.Isi) + '</b><span>' + rp(b.Harga_Jual) + '</span></button>').join('') + '</div>' +
+        '<div class="bx-bar"><div class="bx-prog"><div class="row between"><b id="bxcount"></b><span class="small muted" id="bxhint"></span></div><div class="progress"><i id="bxbar"></i></div></div>' +
+        '<button class="btn btn-primary" id="bxadd"></button></div>' +
+      '</div>' +
+      '<div class="bx-tools"><span class="bx-title">' + esc(p.Nama) + (st.edit ? ' <span class="badge b-info">mengubah pesanan</span>' : '') + '</span><span class="grow"></span>' +
+        '<button class="linkbtn" id="bxone"></button><button class="linkbtn" id="bxreset">' + (st.edit ? 'Batal ubah' : 'Ulangi') + '</button></div>' +
+      '<div class="bx-grid" id="bxgrid">' + (tops.length ? tops.map((t) => '<div class="bx-card" data-bxc="' + esc(t.ID) + '">' +
+        '<button class="bx-img" data-bxt="' + esc(t.ID) + '" aria-label="Tambah ' + esc(t.Nama) + '"' + (t.Foto_URL ? '' : ' style="background:' + esc(t.Warna || '#C8924A') + '"') + '>' + (t.Foto_URL ? '<img src="' + esc(t.Foto_URL) + '" alt="" loading="lazy" onerror="this.parentNode.style.background=\'' + esc(t.Warna || '#C8924A') + '\';this.remove()">' : '') + '<span class="bx-n" hidden></span></button>' +
+        '<div class="bx-nm">' + esc(t.Nama) + '</div>' +
+        '<div class="step"><button data-bxm="' + esc(t.ID) + '" aria-label="Kurangi ' + esc(t.Nama) + '">' + icon('minus', 'ico-sm') + '</button><span>0</span><button data-bxt="' + esc(t.ID) + '" aria-label="Tambah ' + esc(t.Nama) + '">' + icon('plus', 'ico-sm') + '</button></div></div>').join('')
+        : '<div class="empty" style="grid-column:1/-1">Belum ada topping aktif. Tambahkan di Kelola Menu → Topping.</div>') + '</div>' +
+      '<div id="bxextra"></div></section>';
+    this.bind(root); this.refresh(); this.extra();
+  },
+  bind(root) {
+    $$('[data-bxp]', root).forEach((b) => b.onclick = () => { this.st = this.fresh(b.dataset.bxp); Kasir.renderGrid(); });
+    $$('[data-bxk]', root).forEach((b) => b.onclick = () => {
+      this.st.paket = b.dataset.bxk;
+      let f = this.filled(); const n = this.isi();
+      for (const id of Object.keys(this.st.top).reverse()) while (f > n && this.st.top[id] > 0) { this.st.top[id]--; f--; }
+      this.refresh(); this.extra();
+    });
+    $$('[data-bxt]', root).forEach((b) => b.onclick = () => {
+      const id = b.dataset.bxt, n = this.isi();
+      if (!n) return toast('Pilih isi box dulu', 'warn', 1500);
+      if (this.st.one) { this.st.top = { [id]: n }; this.st.one = false; }
+      else if (this.filled() < n) this.st.top[id] = (this.st.top[id] || 0) + 1;
+      else return toast('Box sudah penuh (' + n + ')', 'warn', 1400);
+      this.refresh();
+    });
+    $$('[data-bxm]', root).forEach((b) => b.onclick = () => { const id = b.dataset.bxm; this.st.top[id] = Math.max(0, (this.st.top[id] || 0) - 1); this.refresh(); });
+    $('#bxone', root).onclick = () => { if (!this.isi()) return toast('Pilih isi box dulu', 'warn', 1500); this.st.one = !this.st.one; this.refresh(); };
+    $('#bxreset', root).onclick = () => { const pid = this.st.pid; this.st = this.fresh(pid); Kasir.renderGrid(); };
+    $('#bxadd', root).onclick = () => this.add();
+  },
+  refresh() {
+    const st = this.st, n = this.isi(), f = this.filled(), full = n > 0 && f === n;
+    $$('[data-bxk]').forEach((b) => { const on = b.dataset.bxk === st.paket; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    const grid = $('#bxgrid'); if (!grid) return;
+    grid.classList.toggle('locked', !n); grid.classList.toggle('one', st.one);
+    $$('[data-bxc]', grid).forEach((c) => {
+      const id = c.dataset.bxc, k = st.top[id] || 0;
+      c.classList.toggle('on', k > 0);
+      const badge = $('.bx-n', c); badge.hidden = !k; badge.textContent = k;
+      $('.step span', c).textContent = k;
+      $('[data-bxm]', c).disabled = !k;
+      $('.step [data-bxt]', c).disabled = !n || f >= n;
+    });
+    $('#bxcount').textContent = n ? f + ' / ' + n + ' terisi' + (full ? ' ✓' : '') : 'Pilih isi box';
+    $('#bxcount').style.color = full ? 'var(--ok)' : 'var(--maroon)';
+    $('#bxhint').textContent = !n ? 'lalu ketuk foto donat' : st.one ? 'Ketuk 1 rasa untuk semua' : f < n ? 'tambah ' + (n - f) + ' lagi' : '';
+    const bar = $('#bxbar'); bar.style.width = (n ? Math.min(100, f / n * 100) : 0) + '%'; bar.parentNode.classList.toggle('full', full);
+    const one = $('#bxone'); one.textContent = st.one ? 'Batal satu rasa' : 'Satu rasa semua'; one.hidden = !n;
+    const ucOk = !(st.ucOn && !st.uc.trim());
+    const b = $('#bxadd'); b.disabled = !(full && ucOk);
+    b.innerHTML = (st.edit ? 'Simpan' : 'Tambah') + '<span class="hide-xs"> ' + (st.edit ? '' : 'pesanan') + '</span>' + (n ? ' · ' + rp(this.price() * st.qty) : '');
+  },
+  extra() {
+    const el = $('#bxextra'); if (!el) return;
+    const st = this.st, p = this.p(), add = M.addonUcapan();
+    if (!this.isi()) { el.innerHTML = ''; return; }
+    el.innerHTML = (p.Pakai_Ucapan === 'Y' && add ? '<div class="bx-uc"><label class="row" style="gap:12px;cursor:pointer"><span class="switch"><input type="checkbox" id="bxucon"' + (st.ucOn ? ' checked' : '') + '><span></span></span><span><b>Tulisan ucapan coklat</b><br><span class="small muted">' + rp(add.Harga_per_Keping) + '/keping · maks ' + this.maxC() + ' huruf per keping</span></span></label>' +
+      (st.ucOn ? '<input class="input" id="bxuc" maxlength="60" placeholder="Contoh: HBD Sinta" value="' + esc(st.uc) + '" style="margin-top:10px">' +
+        '<div class="row between" style="margin-top:10px"><span class="plaque" id="bxplq"' + (st.uc.trim() ? '' : ' hidden') + '>' + esc(st.uc) + '</span><span class="grow"></span><span class="small muted" style="margin-right:8px">Keping</span><div class="step"><button id="bxkm" aria-label="Kurangi keping">' + icon('minus', 'ico-sm') + '</button><span id="bxkn">' + st.keping + '</span><button id="bxkp" aria-label="Tambah keping">' + icon('plus', 'ico-sm') + '</button></div></div>' : '') + '</div>' : '') +
+      '<div class="row between bx-qty"><b>Jumlah box</b><div class="step"><button id="bxqm" aria-label="Kurangi"' + (st.qty > 1 ? '' : ' disabled') + '>' + icon('minus', 'ico-sm') + '</button><span>' + st.qty + '</span><button id="bxqp" aria-label="Tambah">' + icon('plus', 'ico-sm') + '</button></div></div>';
+    const on = $('#bxucon', el); if (on) on.onchange = () => { st.ucOn = on.checked; this.extra(); this.refresh(); if (on.checked) setTimeout(() => $('#bxuc') && $('#bxuc').focus(), 30); };
+    const uc = $('#bxuc', el); if (uc) uc.oninput = () => {
+      st.uc = uc.value; if (!st.kepManual) st.keping = Math.max(1, Math.ceil(st.uc.trim().length / this.maxC()));
+      $('#bxkn').textContent = st.keping; const pl = $('#bxplq'); pl.hidden = !st.uc.trim(); pl.textContent = st.uc; this.refresh();
+    };
+    const kk = (d) => { st.keping = Math.max(1, Math.min(20, st.keping + d)); st.kepManual = true; $('#bxkn').textContent = st.keping; this.refresh(); };
+    if ($('#bxkm', el)) { $('#bxkm', el).onclick = () => kk(-1); $('#bxkp', el).onclick = () => kk(1); }
+    $('#bxqm', el).onclick = () => { st.qty = Math.max(1, st.qty - 1); this.extra(); this.refresh(); };
+    $('#bxqp', el).onclick = () => { st.qty = Math.min(99, st.qty + 1); this.extra(); this.refresh(); };
+  },
+  add() {
+    const st = this.st, p = this.p(), b = this.paket(), add = M.addonUcapan(), tops = M.toppings();
+    if (!b || this.filled() !== this.isi()) return;
+    const top = Object.fromEntries(Object.entries(st.top).filter(([, v]) => v > 0));
+    const topText = tops.filter((t) => top[t.ID]).map((t) => t.Nama + ' ×' + top[t.ID]).join(', ');
+    const uc = this.ucAktif() ? st.uc.trim() : '', harga = this.price();
+    const it = {
+      produkId: p.ID, nama: p.Nama, kategoriId: p.ID_Kategori, tipe: 'Box', paketId: b.ID, isi: num(b.Isi),
+      topping: top, toppingText: topText, isiProduk: {}, isiNama: {},
+      addonId: uc && add ? add.ID : '', addonNama: uc && add ? add.Nama : '', ucapan: uc, keping: uc ? st.keping : 0,
+      harga, qty: st.qty, subtotal: harga * st.qty
+    };
+    it.sig = uc ? '' : 'B|' + b.ID + '|' + topText;
+    if (st.edit && Cart.items.some((x) => x.key === st.edit)) Cart.replace(st.edit, it); else Cart.add(it);
+    toast((st.edit ? 'Diperbarui: ' : 'Ditambahkan: ') + 'box isi ' + b.Isi + (topText ? ' (' + topText + ')' : ''), 'ok', 1600);
+    this.st = this.fresh(p.ID);
+    Kasir.renderGrid(); this.scrollTop();
+  }
+};
 
 // ---------------------------------------------------------------- dialog Box + topping + ucapan
 const BoxDialog = {

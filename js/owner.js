@@ -218,7 +218,8 @@ const DEF = {
     { k: 'Nama', label: 'Nama topping', req: true }, { k: 'Biaya_Manual', label: 'Biaya bahan per donat (Rp)', type: 'number', min: 0, hint: 'Dipakai bila resep topping belum diisi.' },
     { k: 'Urutan', label: 'Urutan', type: 'number', def: 1 }, STATUS_F,
     { k: 'Foto_URL', label: 'Foto donat bertopping', type: 'foto', full: true, hint: 'Foto donat yang sudah diberi topping ini. Tampil di layar kasir saat memilih topping.' },
-    { k: 'Warna', label: 'Warna cadangan', type: 'color', hint: 'Dipakai bila foto belum diunggah atau gagal dimuat.' }
+    { k: 'Warna', label: 'Warna cadangan', type: 'color', hint: 'Dipakai bila foto belum diunggah atau gagal dimuat.' },
+    { k: 'Tampil_Online', label: 'Toko online', type: 'yn', on: 'Tampilkan di toko online', def: 'Y', hint: 'Matikan bila topping ini hanya dijual langsung di toko (tetap bisa dipilih di kasir).' }
   ],
   Add_On: [
     { k: 'Nama', label: 'Nama add-on', req: true }, { k: 'Harga_per_Keping', label: 'Harga per keping (Rp)', type: 'number', min: 0, req: true },
@@ -272,10 +273,10 @@ const MenuPage = {
     const pname = (id) => (O.list('produk').find((p) => p.ID === id) || {}).Nama || '?';
     const kname = (id) => (O.list('kategori').find((k) => k.ID === id) || {}).Nama || '-';
     const sub = (r) => ({
-      Produk: () => kname(r.ID_Kategori) + ' · ' + r.Tipe_Jual + (r.Tipe_Jual === 'Satuan' ? ' · ' + rp(r.Harga_Jual) : '') + (r.ID_Kemasan && r.Tipe_Jual !== 'Box' ? ' · ' + HPP.kemNama(r.ID_Kemasan) : '') + (r.Pakai_Topping === 'Y' ? ' · topping' : '') + (r.Pakai_Ucapan === 'Y' ? ' · ucapan' : ''),
+      Produk: () => kname(r.ID_Kategori) + ' · ' + r.Tipe_Jual + (r.Tipe_Jual === 'Satuan' ? ' · ' + rp(r.Harga_Jual) : '') + (r.ID_Kemasan && r.Tipe_Jual !== 'Box' ? ' · ' + HPP.kemNama(r.ID_Kemasan) : '') + (r.Pakai_Topping === 'Y' ? ' · topping' : '') + (r.Pakai_Ucapan === 'Y' ? ' · ucapan' : '') + (r.Tampil_Online === 'N' ? ' · tidak tampil online' : ''),
       Varian_Produk: () => pname(r.ID_Produk) + ' · ' + rp(r.Harga_Jual),
       Paket_Box: () => pname(r.ID_Produk) + ' · ' + rp(r.Harga_Jual) + ' · ' + (r.ID_Kemasan ? HPP.kemNama(r.ID_Kemasan) + ' ' + rp(HPP.kemPaket(r)) : 'tanpa kemasan'),
-      Topping: () => 'Biaya ' + rp(HPP.topping(r)) + '/donat',
+      Topping: () => 'Biaya ' + rp(HPP.topping(r)) + '/donat' + (r.Tampil_Online === 'N' ? ' · tidak tampil online' : ''),
       Add_On: () => rp(r.Harga_per_Keping) + '/keping · maks ' + r.Maks_Karakter + ' karakter',
       Kategori: () => O.list('produk').filter((p) => p.ID_Kategori === r.ID && p.Status !== 'Nonaktif').length + ' produk aktif',
       Opsi_Minuman: () => r.Grup + (num(r.Tambah_Harga) ? ' · +' + rp(r.Tambah_Harga) : '')

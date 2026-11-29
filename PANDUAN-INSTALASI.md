@@ -100,7 +100,7 @@ Pembeli membuka **`https://USERNAME.github.io/NAMA-REPO/toko.html`**. Link ini a
    2. Tekan lama titik toko.
    3. Pilih **Bagikan → Salin link**.
    4. Tempel link itu di kolom lokasi. Peta otomatis tampil di halaman toko.
-5. **Kelola Menu.** Di setiap produk, isi **Keterangan singkat** dan pastikan ada **foto**. Foto tampil besar di halaman toko. Matikan **Tampilkan di toko online** untuk produk yang hanya dijual di toko.
+5. **Kelola Menu.** Di setiap produk, isi **Keterangan singkat** dan pastikan ada **foto**. Foto tampil besar di halaman toko. Matikan **Tampilkan di toko online** untuk produk atau **topping** yang hanya dijual di toko. Topping yang disembunyikan tetap bisa dipilih di kasir.
 6. Tekan **Simpan toko online**.
 
 **Alur pesanan**
