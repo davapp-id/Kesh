@@ -51,6 +51,7 @@ const statusBadge = (s) => String(s) === 'Nonaktif' ? '<span class="badge b-mute
 
 // ---------------------------------------------------------------- HPP (sama dengan rumus server)
 const HPP = {
+  grp(id) { const b = O.list('bahan').find((x) => x.ID === id); return b && b.Kelompok === 'Topping' ? 'Topping' : 'Utama'; },
   unit() { const o = {}; O.list('bahan').forEach((b) => { o[b.ID] = num(b.Harga_Beli) / (num(b.Isi_per_Satuan) || 1); }); return o; },
   rows(tipe, id) { return O.list('resep').filter((r) => r.Tipe === tipe && String(r.ID_Item) === String(id)); },
   hasil(tipe, id) { const r = O.list('resepInfo').find((x) => x.Tipe === tipe && String(x.ID_Item) === String(id)); return r ? num(r.Hasil_Jadi) || 1 : 1; },
@@ -231,6 +232,7 @@ const DEF = {
     { k: 'Nama', label: 'Nama opsi', req: true }, { k: 'Tambah_Harga', label: 'Tambahan harga (Rp)', type: 'number', min: 0, def: 0 }, { k: 'Tambah_HPP', label: 'Tambahan HPP (Rp)', type: 'number', min: 0, def: 0 }, STATUS_F
   ],
   Bahan_Baku: [
+    { k: 'Kelompok', label: 'Kelompok bahan', type: 'select', options: [['Utama', 'Bahan utama (adonan)'], ['Topping', 'Bahan topping / isian']], full: true, hint: 'Bahan utama dipakai untuk adonan; bahan topping/isian untuk olesan, isi roti, taburan, dsb.' },
     { k: 'Nama', label: 'Nama bahan', req: true }, { k: 'Satuan', label: 'Satuan takaran', type: 'select', options: [['g', 'gram (g)'], ['ml', 'mililiter (ml)'], ['butir', 'butir'], ['pcs', 'pcs'], ['lembar', 'lembar']] },
     { k: 'Harga_Beli', label: 'Harga beli per kemasan (Rp)', type: 'number', min: 0, req: true }, { k: 'Isi_per_Satuan', label: 'Isi per kemasan', type: 'number', min: 0.0001, req: true, hint: 'Contoh: tepung 1 kg → isi 1000 (g)' }, STATUS_F
   ],
@@ -295,7 +297,7 @@ const MenuPage = {
 
 // ---------------------------------------------------------------- halaman Kalkulator HPP
 const HppPage = {
-  tab: 'resep', filter: 'Produk', sel: null,
+  tab: 'resep', filter: 'Produk', sel: null, bgrp: 'Utama',
   template() {
     return '<div class="page-head"><h2>Kalkulator HPP</h2></div><div class="tabs" id="htabs"><button data-t="resep" class="on">Resep</button><button data-t="bahan">Bahan Baku</button><button data-t="kemasan">Kemasan</button><button data-t="biaya">Biaya Tambahan</button></div><div id="hbody"></div>';
   },
@@ -355,8 +357,11 @@ const HppPage = {
   detail(item) {
     if (item.isiBox) return this.detailIsiBox(item);
     const el = $('#hdetail'), unit = HPP.unit(), bahan = O.list('bahan').filter((b) => b.Status !== 'Nonaktif');
-    const st = { hasil: HPP.hasil(item.tipe, item.id), rows: HPP.rows(item.tipe, item.id).map((r) => ({ ID_Bahan: r.ID_Bahan, Takaran: r.Takaran })), target: 40 };
-    if (!st.rows.length) st.rows.push({ ID_Bahan: '', Takaran: '' });
+    const st = { hasil: HPP.hasil(item.tipe, item.id), rows: HPP.rows(item.tipe, item.id).map((r) => ({ ID_Bahan: r.ID_Bahan, Takaran: r.Takaran, grp: HPP.grp(r.ID_Bahan) })), target: 40 };
+    if (!st.rows.length) st.rows.push({ ID_Bahan: '', Takaran: '', grp: item.tipe === 'Topping' ? 'Topping' : 'Utama' });
+    const G = [['Utama', 'Bahan utama (adonan)'], ['Topping', 'Topping / isian']];
+    const rowGrp = (r) => (r.ID_Bahan ? HPP.grp(r.ID_Bahan) : r.grp || 'Utama');
+    const gSub = (g) => st.rows.filter((r) => rowGrp(r) === g && r.ID_Bahan).reduce((t, r) => t + num(r.Takaran) * (unit[r.ID_Bahan] || 0), 0);
     const extra = ['Produk', 'Varian'].includes(item.tipe) ? HPP.extra(item.kat) : 0;
     const produk = item.tipe === 'Produk' ? O.list('produk').find((p) => p.ID === item.id) : null;
     const manual = item.tipe === 'Produk' ? num(produk.HPP_Manual) : item.tipe === 'Varian' ? num((O.list('varian').find((v) => v.ID === item.id) || {}).HPP_Manual) : item.tipe === 'Topping' ? num((O.list('topping').find((t) => t.ID === item.id) || {}).Biaya_Manual) : num((O.list('addon').find((a) => a.ID === item.id) || {}).HPP_Manual);
@@ -384,29 +389,44 @@ const HppPage = {
           : '<div class="row between" style="margin-top:8px"><span>Harga saran</span><b class="num">' + rp(Math.ceil(saran / 500) * 500) + '</b></div>');
       $('#hrange', el).oninput = (e) => { st.target = num(e.target.value); paint(); };
     };
-    const rowsHtml = () => st.rows.map((r, i) => {
-      const b = bahan.find((x) => x.ID === r.ID_Bahan);
+    const rowHtml = (r, i) => {
+      const b = bahan.find((x) => x.ID === r.ID_Bahan), g = rowGrp(r);
+      const opts = bahan.filter((x) => (x.Kelompok === 'Topping' ? 'Topping' : 'Utama') === g || x.ID === r.ID_Bahan);
       const err = r.ID_Bahan && r.Takaran !== '' && !(num(r.Takaran) > 0);
-      return '<tr><td class="c-b"><select class="input" data-rb="' + i + '" aria-label="Bahan"><option value="">— pilih bahan —</option>' + bahan.map((x) => '<option value="' + x.ID + '"' + (x.ID === r.ID_Bahan ? ' selected' : '') + '>' + esc(x.Nama) + '</option>').join('') + '</select></td>' +
+      return '<tr><td class="c-b"><select class="input" data-rb="' + i + '" aria-label="Bahan"><option value="">— pilih ' + (g === 'Topping' ? 'topping/isian' : 'bahan utama') + ' —</option>' + opts.map((x) => '<option value="' + x.ID + '"' + (x.ID === r.ID_Bahan ? ' selected' : '') + '>' + esc(x.Nama) + '</option>').join('') + '</select></td>' +
         '<td class="c-t" style="width:120px"><input class="input' + (err ? ' is-error' : '') + '" type="number" inputmode="decimal" min="0" step="any" data-rt="' + i + '" value="' + esc(r.Takaran) + '" aria-label="Takaran" placeholder="Takaran">' + (err ? '<div class="field-err">Takaran harus lebih dari 0</div>' : '') + '</td>' +
         '<td class="c-s muted">' + esc(b ? b.Satuan : '') + '</td><td class="c-h r muted">' + (b ? '<span class="show-m">@ </span>' + rp(unit[b.ID]) + '<span class="show-m">/' + esc(b.Satuan) + '</span>' : '') + '</td><td class="c-u r" data-sub="' + i + '">' + (b ? rp(num(r.Takaran) * unit[b.ID]) : '') + '</td>' +
         '<td class="c-d"><button class="icon-btn" data-rd="' + i + '" aria-label="Hapus baris">' + icon('trash', 'ico-sm') + '</button></td></tr>';
+    };
+    const rowsHtml = () => G.map(([g, l]) => {
+      const idx = st.rows.map((r, i) => i).filter((i) => rowGrp(st.rows[i]) === g);
+      return '<tr class="rgrp' + (g === 'Topping' ? ' rgrp-t' : '') + '"><td colspan="6"><div class="row between"><b>' + l + '</b><span>Subtotal <b data-gsub="' + g + '">' + rp(gSub(g)) + '</b></span></div></td></tr>' +
+        idx.map((i) => rowHtml(st.rows[i], i)).join('') +
+        '<tr class="radd"><td colspan="6"><button class="btn btn-ghost btn-sm" data-radd="' + g + '">' + icon('plus', 'ico-sm') + (g === 'Utama' ? 'Tambah bahan utama' : 'Tambah topping / isian') + '</button></td></tr>';
     }).join('');
-    el.innerHTML = '<div class="card card-pad"><button class="btn btn-ghost btn-sm show-m" id="hback" style="margin:-6px 0 6px -8px">' + icon('back', 'ico-sm') + 'Daftar</button><div class="row wrap between"><h3 style="font-size:24px;min-width:0;overflow-wrap:anywhere">' + esc(item.nama) + '</h3><label class="row small">Hasil jadi per adonan <input class="input" type="number" min="1" id="hhasil" value="' + st.hasil + '" style="width:90px"> <span>' + (item.unit === 'donat polos' ? 'donat' : 'pcs') + '</span></label></div>' +
+    el.innerHTML = '<div class="card card-pad"><button class="btn btn-ghost btn-sm show-m" id="hback" style="margin:-6px 0 6px -8px">' + icon('back', 'ico-sm') + 'Daftar</button><div class="row wrap between"><h3 style="font-size:24px;min-width:0;overflow-wrap:anywhere">' + esc(item.nama) + '</h3><button class="btn btn-outline btn-sm" id="hcopy">' + icon('copy', 'ico-sm') + 'Salin dari resep lain</button><label class="row small">Hasil jadi per adonan <input class="input" type="number" min="1" id="hhasil" value="' + st.hasil + '" style="width:90px"> <span>' + (item.unit === 'donat polos' ? 'donat' : 'pcs') + '</span></label></div>' +
       '<div class="tbl-wrap" style="margin-top:12px"><table class="tbl resep"><thead><tr><th>Bahan</th><th>Takaran</th><th>Satuan</th><th class="r">Harga/unit</th><th class="r">Subtotal</th><th></th></tr></thead><tbody id="hrows">' + rowsHtml() + '</tbody></table></div>' +
-      '<div class="row" style="margin-top:8px"><button class="btn btn-ghost btn-sm" id="hadd">' + icon('plus', 'ico-sm') + 'Tambah bahan</button><span class="grow"></span><button class="btn btn-ghost btn-sm" id="hnewb">Bahan baru…</button></div>' +
+      '<div class="row" style="margin-top:8px"><span class="grow"></span><button class="btn btn-ghost btn-sm" id="hnewb">' + icon('plus', 'ico-sm') + 'Bahan baru…</button></div>' +
       '<div class="' + (item.box ? 'stack' : 'charts2') + '" style="margin-top:12px"><div id="hres"></div><div class="card card-pad" id="hsim"></div></div>' +
       '<div class="hint" style="margin-top:10px">' + icon('info', 'ico-sm') + ' HPP transaksi lama tidak berubah saat harga bahan atau resep diubah.</div>' +
       '<div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn btn-outline" id="hcancel">Batal</button><button class="btn btn-primary" id="hsave" data-busy=" Menyimpan…">Simpan resep</button></div></div>';
     const bindRows = () => {
       $$('[data-rb]', el).forEach((s) => s.onchange = () => { st.rows[s.dataset.rb].ID_Bahan = s.value; this.dirty = true; redraw(); });
-      $$('[data-rt]', el).forEach((s) => s.oninput = () => { st.rows[s.dataset.rt].Takaran = s.value; this.dirty = true; const i = s.dataset.rt, r = st.rows[i]; const sub = $('[data-sub="' + i + '"]', el); if (sub && r.ID_Bahan) sub.textContent = rp(num(r.Takaran) * (unit[r.ID_Bahan] || 0)); s.classList.toggle('is-error', s.value !== '' && !(num(s.value) > 0)); paint(); });
-      $$('[data-rd]', el).forEach((b) => b.onclick = () => { st.rows.splice(num(b.dataset.rd), 1); if (!st.rows.length) st.rows.push({ ID_Bahan: '', Takaran: '' }); this.dirty = true; redraw(); });
+      $$('[data-rt]', el).forEach((s) => s.oninput = () => { st.rows[s.dataset.rt].Takaran = s.value; this.dirty = true; const i = s.dataset.rt, r = st.rows[i]; const sub = $('[data-sub="' + i + '"]', el); if (sub && r.ID_Bahan) sub.textContent = rp(num(r.Takaran) * (unit[r.ID_Bahan] || 0)); $$('[data-gsub]', el).forEach((x) => { x.textContent = rp(gSub(x.dataset.gsub)); }); s.classList.toggle('is-error', s.value !== '' && !(num(s.value) > 0)); paint(); });
+      $$('[data-rd]', el).forEach((b) => b.onclick = () => { st.rows.splice(num(b.dataset.rd), 1); this.dirty = true; redraw(); });
+      $$('[data-radd]', el).forEach((b) => b.onclick = () => { st.rows.push({ ID_Bahan: '', Takaran: '', grp: b.dataset.radd }); redraw(); const sel = $$('[data-rb]', el).pop(); if (sel) sel.focus(); });
     };
     const redraw = () => { $('#hrows', el).innerHTML = rowsHtml(); bindRows(); paint(); };
     bindRows(); paint();
     $('#hhasil', el).oninput = (e) => { st.hasil = e.target.value; this.dirty = true; paint(); };
-    $('#hadd', el).onclick = () => { st.rows.push({ ID_Bahan: '', Takaran: '' }); redraw(); };
+    $('#hcopy', el).onclick = () => this.copyFrom(item, (src, mode, hasil) => {
+      const isi = src.rows.map((r) => ({ ID_Bahan: r.ID_Bahan, Takaran: r.Takaran, grp: HPP.grp(r.ID_Bahan) }));
+      if (mode === 'utama') st.rows = isi.filter((r) => r.grp === 'Utama').concat(st.rows.filter((r) => r.ID_Bahan && rowGrp(r) === 'Topping'));
+      else st.rows = isi;
+      if (hasil) { st.hasil = src.hasil; $('#hhasil', el).value = src.hasil; }
+      this.dirty = true; redraw();
+      toast('Resep disalin dari ' + src.nama + '. Sesuaikan ' + (mode === 'utama' ? 'topping/isian' : 'bahannya') + ', lalu tekan Simpan resep.', 'info', 4500);
+    });
     $('#hnewb', el).onclick = () => formModal({ title: 'Bahan baru', sheet: 'Bahan_Baku', fields: DEF.Bahan_Baku, onSaved: () => { this.dirty = false; this.render(); } });
     $('#hcancel', el).onclick = () => { this.dirty = false; this.sel = null; this.render(); };
     const back = $('#hback', el); if (back) back.onclick = () => { this.dirty = false; this.sel = null; this.render(); };
@@ -423,11 +443,54 @@ const HppPage = {
       O.send('simpanResep', { tipe: item.tipe, idItem: item.id, hasil: num(st.hasil), rows }, () => { App.owner.resep = snapR; App.owner.resepInfo = snapI; }, 'Resep disimpan, HPP diperbarui ✓');
     };
   },
+  // Daftar resep lain yang bisa disalin ke resep yang sedang dibuka
+  copyFrom(item, apply) {
+    const P = O.list('produk'), name = (tipe, id) => {
+      if (tipe === 'Produk') { const p = P.find((x) => x.ID === id); return p && p.Nama; }
+      if (tipe === 'Varian') { const v = O.list('varian').find((x) => x.ID === id); if (!v) return ''; const p = P.find((x) => x.ID === v.ID_Produk) || {}; return (p.Nama || '') + ' — ' + v.Nama_Varian; }
+      if (tipe === 'Topping') { const t = O.list('topping').find((x) => x.ID === id); return t && 'Topping ' + t.Nama; }
+      const a = O.list('addon').find((x) => x.ID === id); return a && a.Nama;
+    };
+    const seen = {}, src = [], unit = HPP.unit();
+    O.list('resep').forEach((r) => {
+      const k = r.Tipe + '|' + r.ID_Item; if (seen[k] || (r.Tipe === item.tipe && String(r.ID_Item) === String(item.id))) return; seen[k] = 1;
+      const nm = name(r.Tipe, String(r.ID_Item)); if (!nm) return;
+      const rows = HPP.rows(r.Tipe, r.ID_Item), hasil = HPP.hasil(r.Tipe, r.ID_Item);
+      const u = rows.filter((x) => HPP.grp(x.ID_Bahan) === 'Utama'), t = rows.filter((x) => HPP.grp(x.ID_Bahan) === 'Topping');
+      src.push({ tipe: r.Tipe, id: r.ID_Item, nama: nm, rows, hasil, u: u.length, t: t.length, per: rows.reduce((s, x) => s + num(x.Takaran) * (unit[x.ID_Bahan] || 0), 0) / hasil });
+    });
+    src.sort((a, b) => (a.tipe === item.tipe ? 0 : 1) - (b.tipe === item.tipe ? 0 : 1) || a.nama.localeCompare(b.nama, 'id'));
+    if (!src.length) return toast('Belum ada resep lain yang bisa disalin.', 'warn');
+    let q = '', pick = null;
+    const m = Modal.open({ cls: 'wide', title: 'Salin resep ke ' + item.nama, body: '<div id="cpb"></div>', foot: '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary grow" id="cpok" disabled>Salin resep</button>' });
+    const paint = () => {
+      const list = src.filter((x) => !q || x.nama.toLowerCase().includes(q));
+      $('#cpb', m).innerHTML = (pick ? '' : '<input class="input" id="cpq" placeholder="Cari resep…" value="' + esc(q) + '" style="margin-bottom:10px">') +
+        (pick ? '<div class="res-card"><div class="row between"><b>' + esc(pick.nama) + '</b><button class="linkbtn" id="cpch">Ganti</button></div><div class="small muted" style="margin-top:4px">' + pick.u + ' bahan utama · ' + pick.t + ' topping/isian · hasil ' + pick.hasil + ' · bahan ' + rp(pick.per) + '/pcs</div>' +
+          '<div class="small" style="margin-top:8px">' + pick.rows.map((r) => { const b = O.list('bahan').find((x) => x.ID === r.ID_Bahan) || {}; return '<span class="badge ' + (HPP.grp(r.ID_Bahan) === 'Topping' ? 'b-warn' : 'b-plain') + '" style="margin:0 4px 4px 0">' + esc(b.Nama || '?') + ' ' + num(r.Takaran) + ' ' + esc(b.Satuan || '') + '</span>'; }).join('') + '</div></div>' +
+          '<div class="flabel" style="margin-top:14px">Yang disalin</div>' +
+          '<label class="opt-row"><input type="radio" name="cpm" value="utama"' + (pick.u ? ' checked' : ' disabled') + '><span><b>Bahan utama (adonan) saja</b><br><span class="small muted">Topping/isian di resep ' + esc(item.nama) + ' tetap — cocok untuk roti dengan adonan sama, isian beda.</span></span></label>' +
+          '<label class="opt-row"><input type="radio" name="cpm" value="semua"' + (pick.u ? '' : ' checked') + '><span><b>Semua bahan</b><br><span class="small muted">Seluruh isi resep diganti dengan resep ' + esc(pick.nama) + '.</span></span></label>' +
+          '<label class="row" style="gap:10px;margin-top:10px"><input type="checkbox" id="cph" checked><span>Salin juga hasil jadi per adonan (' + pick.hasil + ')</span></label>' +
+          '<div class="hint">Belum tersimpan sampai Anda menekan <b>Simpan resep</b>.</div>'
+        : '<div class="list">' + (list.length ? list.map((x) => '<button class="li li-btn" data-cp="' + esc(x.tipe + '|' + x.id) + '"><span class="grow"><span class="t">' + esc(x.nama) + '</span><span class="s">' + x.u + ' bahan utama · ' + x.t + ' topping/isian · bahan ' + rp(x.per) + '/pcs</span></span>' + icon('chevron') + '</button>').join('') : '<div class="empty">Tidak ditemukan.</div>') + '</div>');
+      const qi = $('#cpq', m); if (qi) { qi.oninput = () => { q = qi.value.toLowerCase(); const pos = qi.selectionStart; paint(); const n = $('#cpq', m); n.focus(); n.setSelectionRange(pos, pos); }; }
+      $$('[data-cp]', m).forEach((b) => b.onclick = () => { pick = src.find((x) => x.tipe + '|' + x.id === b.dataset.cp); paint(); });
+      const ch = $('#cpch', m); if (ch) ch.onclick = () => { pick = null; paint(); };
+      $('#cpok', m).disabled = !pick;
+    };
+    $('#cpok', m).onclick = () => { if (!pick) return; const mode = ($('input[name="cpm"]:checked', m) || {}).value || 'semua'; const h = $('#cph', m).checked; m.close(); apply(pick, mode, h); };
+    paint();
+  },
   renderMaster(sheet, key, sub) {
-    const rows = O.list(key).slice().sort((a, b) => (String(a.Status) === 'Nonaktif') - (String(b.Status) === 'Nonaktif') || String(a.Nama).localeCompare(String(b.Nama), 'id', { numeric: true }));
+    const isB = sheet === 'Bahan_Baku', inG = (r) => (r.Kelompok === 'Topping' ? 'Topping' : 'Utama') === this.bgrp;
+    const all = O.list(key);
+    const rows = (isB ? all.filter(inG) : all).slice().sort((a, b) => (String(a.Status) === 'Nonaktif') - (String(b.Status) === 'Nonaktif') || String(a.Nama).localeCompare(String(b.Nama), 'id', { numeric: true }));
     $('#hbody').innerHTML = '<div class="row" style="margin-bottom:12px"><span class="muted small grow">' + (sheet === 'Bahan_Baku' ? 'Harga bahan diperbarui → semua HPP terkait ikut dihitung ulang.' : sheet === 'Kemasan' ? 'Harga kemasan per pcs masuk ke HPP produk, varian, atau box yang memakainya.' : 'Biaya tambahan ditambahkan ke HPP setiap produk/varian.') + '</span><button class="btn btn-primary" id="hmnew">' + icon('plus', 'ico-sm') + 'Tambah</button></div>' +
-      '<div class="list">' + (rows.length ? rows.map((r) => simpleRow(r, r.Nama, sub(r))).join('') : '<div class="empty">Belum ada data.</div>') + '</div>';
-    $('#hmnew').onclick = () => formModal({ title: sheet === 'Kemasan' ? 'Tambah kemasan' : 'Tambah', sheet, fields: DEF[sheet].filter((f) => f.k !== 'Status'), onSaved: () => this.render() });
+      (isB ? '<div class="pills" style="margin-bottom:12px">' + [['Utama', 'Bahan utama'], ['Topping', 'Topping & isian']].map(([g, l]) => '<button class="pill' + (g === this.bgrp ? ' active' : '') + '" data-bg="' + g + '">' + l + ' <b class="pc-n">' + all.filter((r) => (r.Kelompok === 'Topping' ? 'Topping' : 'Utama') === g).length + '</b></button>').join('') + '</div>' : '') +
+      '<div class="list">' + (rows.length ? rows.map((r) => simpleRow(r, r.Nama, sub(r))).join('') : '<div class="empty">' + (isB ? (this.bgrp === 'Topping' ? 'Belum ada bahan topping/isian.<br><span class="small">Contoh: selai, keju parut, meses, coklat batang. Tekan Tambah, atau ubah bahan lama lalu pilih kelompok “Bahan topping / isian”.</span>' : 'Belum ada bahan utama.') : 'Belum ada data.') + '</div>') + '</div>';
+    $$('#hbody [data-bg]').forEach((b) => b.onclick = () => { this.bgrp = b.dataset.bg; this.render(); });
+    $('#hmnew').onclick = () => formModal({ title: sheet === 'Kemasan' ? 'Tambah kemasan' : isB ? (this.bgrp === 'Topping' ? 'Tambah bahan topping/isian' : 'Tambah bahan utama') : 'Tambah', sheet, row: isB ? { Kelompok: this.bgrp } : undefined, fields: DEF[sheet].filter((f) => f.k !== 'Status'), onSaved: () => this.render() });
     $$('#hbody [data-e]').forEach((b) => b.onclick = () => editWithToggle({ title: 'Ubah ' + (sheet === 'Bahan_Baku' ? 'bahan' : sheet === 'Kemasan' ? 'kemasan' : 'biaya'), sheet, row: rows.find((r) => r.ID === b.dataset.e), fields: DEF[sheet], after: () => this.render() }));
   }
 };

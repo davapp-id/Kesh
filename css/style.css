@@ -512,3 +512,22 @@ input[type=range] { width: 100%; accent-color: var(--maroon); }
 .pcnt.pop { animation: pcpop .28s ease-out; }
 @keyframes pcpop { 0% { transform: scale(.6); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
 .prod.in-cart { border-color: var(--caramel); box-shadow: 0 0 0 1px var(--caramel), var(--shadow); }
+
+/* ---------- v1.4.0: resep dikelompokkan & salin resep ---------- */
+.tbl.resep tr.rgrp td { background: var(--paper); padding: 9px 12px; font-size: 14px; border-bottom: 1px solid var(--border); }
+.tbl.resep tr.rgrp.rgrp-t td { background: #F6E3D2; }
+.tbl.resep tr.rgrp td b { color: var(--maroon); }
+.tbl.resep tr.radd td { padding: 4px 6px 10px; border-bottom: 0; }
+.tbl.resep tr.rgrp:hover td, .tbl.resep tr.radd:hover td { background: inherit; }
+.opt-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1.5px solid var(--border); border-radius: 12px; margin-top: 8px; cursor: pointer; background: var(--input); }
+.opt-row:has(input:checked) { border-color: var(--maroon); background: var(--paper); }
+.opt-row:has(input:disabled) { opacity: .5; cursor: default; }
+.opt-row input { margin-top: 3px; accent-color: var(--maroon); width: 18px; height: 18px; flex: none; }
+.pill .pc-n { font-size: 12px; opacity: .75; margin-left: 2px; }
+#hcopy { margin-left: auto; }
+@media (max-width: 599px) {
+  .tbl.resep tr.rgrp, .tbl.resep tr.radd { display: block; padding: 0; margin: 0 0 8px; background: none; border: 0; }
+  .tbl.resep tr.rgrp td { display: block; border-radius: 10px; margin-top: 6px; }
+  .tbl.resep tr.radd td { display: block; padding: 0 0 8px; }
+  #hcopy { margin: 8px 0 4px; width: 100%; }
+}
