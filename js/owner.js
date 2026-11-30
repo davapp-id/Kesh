@@ -55,7 +55,15 @@ const HPP = {
   unit() { const o = {}; O.list('bahan').forEach((b) => { o[b.ID] = num(b.Harga_Beli) / (num(b.Isi_per_Satuan) || 1); }); return o; },
   rows(tipe, id) { return O.list('resep').filter((r) => r.Tipe === tipe && String(r.ID_Item) === String(id)); },
   hasil(tipe, id) { const r = O.list('resepInfo').find((x) => x.Tipe === tipe && String(x.ID_Item) === String(id)); return r ? num(r.Hasil_Jadi) || 1 : 1; },
-  raw(tipe, id, manual) { const rows = this.rows(tipe, id); if (!rows.length) return num(manual); const u = this.unit(); return rows.reduce((s, r) => s + num(r.Takaran) * (u[r.ID_Bahan] || 0), 0) / this.hasil(tipe, id); },
+  // Isian/topping di resep produk & varian dihitung PER BIJI (bisa diubah ke "per adonan")
+  isianPer(tipe, id) { const r = O.list('resepInfo').find((x) => x.Tipe === tipe && String(x.ID_Item) === String(id)); return r && r.Isian_Per === 'Adonan' ? 'Adonan' : 'Biji'; },
+  perBiji(tipe, per) { return (tipe === 'Produk' || tipe === 'Varian') && per !== 'Adonan'; },
+  calc(tipe, rows, hasil, per) {
+    const u = this.unit(), pb = this.perBiji(tipe, per); let adonan = 0, isian = 0;
+    rows.forEach((r) => { if (!r.ID_Bahan) return; const c = num(r.Takaran) * (u[r.ID_Bahan] || 0); if (pb && this.grp(r.ID_Bahan) === 'Topping') isian += c; else adonan += c; });
+    return { adonan, isian, per: adonan / (Math.max(1, num(hasil)) || 1) + isian };
+  },
+  raw(tipe, id, manual) { const rows = this.rows(tipe, id); if (!rows.length) return num(manual); return this.calc(tipe, rows, this.hasil(tipe, id), this.isianPer(tipe, id)).per; },
   extra(katId) { return O.list('biaya').filter((b) => String(b.Status) !== 'Nonaktif').reduce((s, b) => { const t = b.Berlaku_Untuk || 'Semua'; return s + (t === 'Semua' || t === katId ? num(b.Nominal_per_Unit) : 0); }, 0); },
   produk(p) { return this.raw('Produk', p.ID, p.HPP_Manual) + this.extra(p.ID_Kategori); },
   varian(v) { const p = O.list('produk').find((x) => x.ID === v.ID_Produk) || {}; return this.raw('Varian', v.ID, v.HPP_Manual) + this.extra(p.ID_Kategori); },
@@ -64,11 +72,35 @@ const HPP = {
   margin(harga, hpp) { harga = num(harga); return harga > 0 ? Math.round((harga - hpp) / harga * 100) : null; },
   // Kemasan: harga per pcs = harga beli per pak ÷ isi per pak
   kemUnit(id) { const k = O.list('kemasan').find((x) => x.ID === id); return k ? num(k.Harga_Beli) / (num(k.Isi_per_Pak) || 1) : 0; },
-  kemNama(id) { const k = O.list('kemasan').find((x) => x.ID === id); return k ? k.Nama : ''; },
-  kemProduk(p) { return p && p.Tipe_Jual !== 'Box' && p.ID_Kemasan ? this.kemUnit(p.ID_Kemasan) : 0; },
-  kemVarian(v) { if (v.ID_Kemasan) return this.kemUnit(v.ID_Kemasan); return this.kemProduk(O.list('produk').find((x) => x.ID === v.ID_Produk)); },
-  kemPaket(b) { return b.ID_Kemasan ? this.kemUnit(b.ID_Kemasan) : 0; }
+  // Kemasan bisa lebih dari satu: "KMS-CUP:1,KMS-OPP:1" (format lama "KMS-OPP" = 1 pcs)
+  kemList(v) { return String(v || '').split(',').map((x) => { const p = x.trim().split(':'); return { id: p[0], n: p.length > 1 ? Math.max(0, num(p[1])) : 1 }; }).filter((x) => x.id && x.n > 0); },
+  kemCost(v) { return this.kemList(v).reduce((s, x) => s + this.kemUnit(x.id) * x.n, 0); },
+  kemNama(v) { return this.kemList(v).map((x) => { const k = O.list('kemasan').find((y) => y.ID === x.id); return (x.n > 1 ? x.n + '× ' : '') + (k ? k.Nama : '?'); }).join(' + '); },
+  kemUses(v, id) { return this.kemList(v).some((x) => x.id === id); },
+  kemProduk(p) { return p && p.Tipe_Jual !== 'Box' && p.ID_Kemasan ? this.kemCost(p.ID_Kemasan) : 0; },
+  kemVarian(v) { if (v.ID_Kemasan) return this.kemCost(v.ID_Kemasan); return this.kemProduk(O.list('produk').find((x) => x.ID === v.ID_Produk)); },
+  kemPaket(b) { return this.kemCost(b.ID_Kemasan); }
 };
+// Pilih beberapa kemasan sekaligus + jumlah pcs masing-masing
+function kemPickHtml(id, val, kosong) {
+  const cur = {}; HPP.kemList(val).forEach((x) => { cur[x.id] = x.n; });
+  const list = O.list('kemasan').filter((k) => k.Status !== 'Nonaktif' || cur[k.ID]).sort((a, b) => String(a.Nama).localeCompare(String(b.Nama), 'id', { numeric: true }));
+  return '<input type="hidden" id="' + id + '" value="' + esc(val || '') + '"><div class="kempick" data-kp="' + id + '">' +
+    '<div class="kp-sum" data-kps>' + kemSum(val, kosong) + '</div>' +
+    (list.length ? list.map((k) => { const n = cur[k.ID] || 0; return '<div class="kp-row' + (n ? ' on' : '') + '" data-kid="' + esc(k.ID) + '"><span class="grow"><b>' + esc(k.Nama) + '</b><span class="small muted"> ' + rp(HPP.kemUnit(k.ID)) + '/pcs</span></span><div class="step sm"><button type="button" data-kd="-1" aria-label="Kurangi"' + (n ? '' : ' disabled') + '>' + icon('minus', 'ico-sm') + '</button><span>' + n + '</span><button type="button" data-kd="1" aria-label="Tambah">' + icon('plus', 'ico-sm') + '</button></div></div>'; }).join('')
+      : '<div class="hint">Belum ada kemasan. Tambahkan di Kalkulator HPP → Kemasan.</div>') + '<span hidden data-kosong="' + esc(kosong) + '"></span></div>';
+}
+function kemSum(val, kosong) { const c = HPP.kemCost(val); return HPP.kemList(val).length ? esc(HPP.kemNama(val)) + ' = <b>' + rp(c) + '</b>' : '<span class="muted">' + esc(kosong) + '</span>'; }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.kempick [data-kd]'); if (!b) return;
+  const box = b.closest('.kempick'), row = b.closest('[data-kid]'), inp = document.getElementById(box.dataset.kp);
+  const cur = {}; HPP.kemList(inp.value).forEach((x) => { cur[x.id] = x.n; });
+  const id = row.dataset.kid, n = Math.max(0, Math.min(20, (cur[id] || 0) + num(b.dataset.kd)));
+  if (n) cur[id] = n; else delete cur[id];
+  inp.value = Object.keys(cur).map((k) => k + ':' + cur[k]).join(',');
+  row.querySelector('.step span').textContent = n; row.querySelector('[data-kd="-1"]').disabled = !n; row.classList.toggle('on', n > 0);
+  box.querySelector('[data-kps]').innerHTML = kemSum(inp.value, box.querySelector('[data-kosong]').dataset.kosong);
+});
 const kemasanOpts = (kosong) => () => [['', kosong]].concat(O.list('kemasan').filter((k) => k.Status !== 'Nonaktif').map((k) => [k.ID, k.Nama + ' — ' + rp(HPP.kemUnit(k.ID)) + '/pcs']));
 const marginMin = () => num((App.owner && App.owner.pengaturan && App.owner.pengaturan.Margin_Min) || App.setting('Margin_Min', 30)) || 30;
 const marginBadge = (m) => m === null ? '' : m < marginMin() ? '<span class="badge b-warn">' + icon('warn', 'ico-sm') + ' margin ' + m + '%</span>' : '<span class="badge b-ok">margin ' + m + '%</span>';
@@ -79,6 +111,7 @@ function fieldHtml(f, v) {
   let input;
   const val = v === undefined || v === null || (v === '' && f.type === 'yn' && f.def) ? (f.def ?? '') : v;
   switch (f.type) {
+    case 'kemasan': input = kemPickHtml(id, val, f.kosong || '— tanpa kemasan —'); break;
     case 'select': input = '<select class="input" id="' + id + '">' + (typeof f.options === 'function' ? f.options() : f.options).map(([a, b]) => '<option value="' + esc(a) + '"' + (String(a) === String(val) ? ' selected' : '') + '>' + esc(b) + '</option>').join('') + '</select>'; break;
     case 'yn': input = '<label class="row" style="min-height:44px"><span class="switch"><input type="checkbox" id="' + id + '"' + (val === 'Y' ? ' checked' : '') + '><span></span></span><span class="small">' + esc(f.on || 'Ya') + '</span></label>'; break;
     case 'textarea': input = '<textarea class="input" id="' + id + '">' + esc(val) + '</textarea>'; break;
@@ -191,7 +224,7 @@ const DEF = {
     { k: 'Tipe_Jual', label: 'Cara jual', type: 'select', options: [['Satuan', 'Satuan (per biji)'], ['Box', 'Box (isi 3/6/9/12 + topping)'], ['Varian', 'Varian (loyang/potong/ukuran)']], def: 'Satuan' },
     { k: 'Harga_Jual', label: 'Harga jual (Rp)', type: 'number', min: 0, hint: 'Untuk Satuan. Box & Varian memakai harga di tab Paket Box / Varian.' },
     { k: 'HPP_Manual', label: 'HPP manual (Rp)', type: 'number', min: 0, hint: 'Dipakai bila resep belum diisi di Kalkulator HPP. Untuk Box: HPP 1 donat polos.' },
-    { k: 'ID_Kemasan', label: 'Kemasan per item', type: 'select', options: kemasanOpts('— tanpa kemasan —'), hint: 'Untuk Satuan/Varian. Box donat: kemasan diatur di tab Paket Box.' },
+    { k: 'ID_Kemasan', label: 'Kemasan per item', type: 'kemasan', full: true, kosong: 'Tanpa kemasan', hint: 'Boleh lebih dari satu, mis. cup + plastik OPP. Box donat: kemasan diatur di tab Paket Box.' },
     { k: 'Urutan', label: 'Urutan tampil', type: 'number', min: 0, def: 1 },
     { k: 'Pakai_Topping', label: 'Isi box dari topping', type: 'yn', on: 'Ya = box donat + topping', hint: 'Box tanpa topping (mis. Roti Box) diisi dari produk Satuan di kategori yang sama — boleh sama atau campur.' }, { k: 'Pakai_Ucapan', label: 'Tulisan ucapan', type: 'yn', on: 'Bisa ditambah ucapan' },
     { k: 'Pakai_Opsi', label: 'Opsi minuman', type: 'yn', on: 'Suhu / gula / ekstra' }, STATUS_F,
@@ -202,13 +235,13 @@ const DEF = {
   Varian_Produk: [
     { k: 'ID_Produk', label: 'Produk', type: 'select', options: prodOpts('Varian'), req: true }, { k: 'Nama_Varian', label: 'Nama varian', req: true, hint: 'Contoh: Per Loyang, Per Potong, Regular, Large' },
     { k: 'Harga_Jual', label: 'Harga jual (Rp)', type: 'number', min: 0, req: true }, { k: 'HPP_Manual', label: 'HPP manual (Rp)', type: 'number', min: 0 },
-    { k: 'ID_Kemasan', label: 'Kemasan', type: 'select', options: kemasanOpts('— ikut kemasan produk —'), hint: 'Contoh: bolu per loyang pakai kotak bolu, per potong pakai mika.' },
+    { k: 'ID_Kemasan', label: 'Kemasan', type: 'kemasan', full: true, kosong: 'Ikut kemasan produk', hint: 'Kosongkan untuk ikut kemasan produk. Contoh: bolu per loyang pakai kotak bolu, per potong pakai mika.' },
     { k: 'Urutan', label: 'Urutan', type: 'number', def: 1 }, STATUS_F
   ],
   Paket_Box: [
     { k: 'ID_Produk', label: 'Produk box', type: 'select', options: prodOpts('Box'), req: true }, { k: 'Isi', label: 'Isi per box', type: 'number', min: 1, req: true, hint: 'Jumlah donat/roti di dalam satu box.' },
     { k: 'Harga_Jual', label: 'Harga per box (Rp)', type: 'number', min: 0, req: true },
-    { k: 'ID_Kemasan', label: 'Kemasan box', type: 'select', options: kemasanOpts('— tanpa kemasan —'), hint: 'Pilih kotak sesuai isi. Harga kemasan diatur di Kalkulator HPP → Kemasan.' }, STATUS_F
+    { k: 'ID_Kemasan', label: 'Kemasan box', type: 'kemasan', full: true, kosong: 'Tanpa kemasan', hint: 'Pilih kotak sesuai isi (boleh tambah stiker, tas, dll). Harga diatur di Kalkulator HPP → Kemasan.' }, STATUS_F
   ],
   Kemasan: [
     { k: 'Nama', label: 'Nama kemasan', req: true, full: true, hint: 'Contoh: Kotak donat isi 6, Plastik OPP roti, Mika bolu potong' },
@@ -322,9 +355,9 @@ const HppPage = {
     const body = $('#hbody'); if (!body || needOnlineOwner(body)) return;
     if (this.tab === 'bahan') return this.renderMaster('Bahan_Baku', 'bahan', (b) => rp(b.Harga_Beli) + ' / ' + b.Isi_per_Satuan + ' ' + b.Satuan + ' → ' + rp(num(b.Harga_Beli) / (num(b.Isi_per_Satuan) || 1)).replace(/,00$/, '') + '/' + b.Satuan + (b.Tgl_Update ? ' · diperbarui ' + fmtTgl(b.Tgl_Update) : ''));
     if (this.tab === 'kemasan') return this.renderMaster('Kemasan', 'kemasan', (k) => {
-      const pakai = O.list('paket').filter((b) => b.ID_Kemasan === k.ID && b.Status !== 'Nonaktif').map((b) => 'Box isi ' + b.Isi)
-        .concat(O.list('produk').filter((p) => p.ID_Kemasan === k.ID && p.Tipe_Jual !== 'Box' && p.Status !== 'Nonaktif').map((p) => p.Nama))
-        .concat(O.list('varian').filter((v) => v.ID_Kemasan === k.ID && v.Status !== 'Nonaktif').map((v) => v.Nama_Varian));
+      const pakai = O.list('paket').filter((b) => HPP.kemUses(b.ID_Kemasan, k.ID) && b.Status !== 'Nonaktif').map((b) => 'Box isi ' + b.Isi)
+        .concat(O.list('produk').filter((p) => HPP.kemUses(p.ID_Kemasan, k.ID) && p.Tipe_Jual !== 'Box' && p.Status !== 'Nonaktif').map((p) => p.Nama))
+        .concat(O.list('varian').filter((v) => HPP.kemUses(v.ID_Kemasan, k.ID) && v.Status !== 'Nonaktif').map((v) => v.Nama_Varian));
       return rp(k.Harga_Beli) + ' / ' + num(k.Isi_per_Pak) + ' pcs → ' + rp(HPP.kemUnit(k.ID)) + '/pcs · ' + (pakai.length ? 'dipakai: ' + pakai.join(', ') : 'belum dipakai');
     });
     if (this.tab === 'biaya') return this.renderMaster('Biaya_Tambahan', 'biaya', (b) => rp(b.Nominal_per_Unit) + ' per unit · ' + (b.Berlaku_Untuk === 'Semua' || !b.Berlaku_Untuk ? 'semua produk' : 'kategori ' + ((O.list('kategori').find((k) => k.ID === b.Berlaku_Untuk) || {}).Nama || '?')));
@@ -357,7 +390,7 @@ const HppPage = {
   detail(item) {
     if (item.isiBox) return this.detailIsiBox(item);
     const el = $('#hdetail'), unit = HPP.unit(), bahan = O.list('bahan').filter((b) => b.Status !== 'Nonaktif');
-    const st = { hasil: HPP.hasil(item.tipe, item.id), rows: HPP.rows(item.tipe, item.id).map((r) => ({ ID_Bahan: r.ID_Bahan, Takaran: r.Takaran, grp: HPP.grp(r.ID_Bahan) })), target: 40 };
+    const st = { hasil: HPP.hasil(item.tipe, item.id), isianPer: HPP.isianPer(item.tipe, item.id), rows: HPP.rows(item.tipe, item.id).map((r) => ({ ID_Bahan: r.ID_Bahan, Takaran: r.Takaran, grp: HPP.grp(r.ID_Bahan) })), target: 40 };
     if (!st.rows.length) st.rows.push({ ID_Bahan: '', Takaran: '', grp: item.tipe === 'Topping' ? 'Topping' : 'Utama' });
     const G = [['Utama', 'Bahan utama (adonan)'], ['Topping', 'Topping / isian']];
     const rowGrp = (r) => (r.ID_Bahan ? HPP.grp(r.ID_Bahan) : r.grp || 'Utama');
@@ -367,9 +400,9 @@ const HppPage = {
     const manual = item.tipe === 'Produk' ? num(produk.HPP_Manual) : item.tipe === 'Varian' ? num((O.list('varian').find((v) => v.ID === item.id) || {}).HPP_Manual) : item.tipe === 'Topping' ? num((O.list('topping').find((t) => t.ID === item.id) || {}).Biaya_Manual) : num((O.list('addon').find((a) => a.ID === item.id) || {}).HPP_Manual);
     const calc = () => {
       const valid = st.rows.filter((r) => r.ID_Bahan && num(r.Takaran) > 0);
-      const total = valid.reduce((s, r) => s + num(r.Takaran) * (unit[r.ID_Bahan] || 0), 0);
-      const per = valid.length ? total / Math.max(1, num(st.hasil) || 1) : manual;
-      return { total, per, hpp: per + extra + (item.kem || 0), pakaiResep: valid.length > 0 };
+      const k = HPP.calc(item.tipe, valid, st.hasil, st.isianPer);
+      const per = valid.length ? k.per : manual;
+      return { total: k.adonan, isian: k.isian, per, hpp: per + extra + (item.kem || 0), pakaiResep: valid.length > 0 };
     };
     const paint = () => {
       const c = calc(), mg = HPP.margin(item.harga, c.hpp), saran = c.hpp / (1 - Math.min(95, st.target) / 100);
@@ -378,7 +411,9 @@ const HppPage = {
         const h = c.hpp * num(b.Isi) + HPP.kemPaket(b) + tAvg * num(b.Isi);
         return '<tr><td class="nw b-isi">Box isi ' + b.Isi + '</td><td class="r" data-l="Harga">' + rp(b.Harga_Jual) + '</td><td class="r" data-l="HPP*">' + rp(h) + '</td><td class="r b-mg">' + marginBadge(HPP.margin(b.Harga_Jual, h)) + '</td><td class="r" data-l="Harga saran">' + rp(h / (1 - Math.min(95, st.target) / 100)) + '</td></tr>';
       }).join('') : '';
-      $('#hres', el).innerHTML = '<div class="res-card"><div class="sumline"><span>Total bahan per adonan</span><b>' + rp(c.total) + '</b></div><div class="sumline muted"><span>÷ ' + (num(st.hasil) || 1) + ' hasil jadi</span><span>' + rp(c.pakaiResep ? c.per : 0) + '</span></div>' +
+      const pb = HPP.perBiji(item.tipe, st.isianPer);
+      $('#hres', el).innerHTML = '<div class="res-card"><div class="sumline"><span>Bahan ' + (pb ? 'utama ' : '') + 'per adonan</span><b>' + rp(c.total) + '</b></div><div class="sumline muted"><span>÷ ' + (num(st.hasil) || 1) + ' hasil jadi</span><span>' + rp(c.pakaiResep ? c.total / (Math.max(1, num(st.hasil)) || 1) : 0) + '</span></div>' +
+        (pb && c.isian ? '<div class="sumline"><span>Topping / isian per biji</span><span>' + rp(c.isian) + '</span></div>' : '') +
         (extra ? '<div class="sumline"><span>Biaya tambahan / unit</span><span>' + rp(extra) + '</span></div>' : '') +
         (item.kem ? '<div class="sumline"><span>Kemasan' + (item.kemNama ? ' (' + esc(item.kemNama) + ')' : '') + '</span><span>' + rp(item.kem) + '</span></div>' : '') +
         (!c.pakaiResep ? '<div class="hint" style="margin-top:6px">Resep kosong — memakai HPP manual ' + rp(manual) + '.</div>' : '') +
@@ -400,7 +435,9 @@ const HppPage = {
     };
     const rowsHtml = () => G.map(([g, l]) => {
       const idx = st.rows.map((r, i) => i).filter((i) => rowGrp(st.rows[i]) === g);
-      return '<tr class="rgrp' + (g === 'Topping' ? ' rgrp-t' : '') + '"><td colspan="6"><div class="row between"><b>' + l + '</b><span>Subtotal <b data-gsub="' + g + '">' + rp(gSub(g)) + '</b></span></div></td></tr>' +
+      const pbT = g === 'Topping' && ['Produk', 'Varian'].includes(item.tipe);
+      return '<tr class="rgrp' + (g === 'Topping' ? ' rgrp-t' : '') + '"><td colspan="6"><div class="row between wrap" style="gap:6px"><b>' + l + (g === 'Utama' ? ' <span class="small muted" style="font-weight:500">· takaran per adonan</span>' : '') + '</b><span>Subtotal <b data-gsub="' + g + '">' + rp(gSub(g)) + '</b></span></div>' +
+        (pbT ? '<div class="seg seg-sm" style="margin-top:8px"><button type="button" class="' + (st.isianPer !== 'Adonan' ? 'on' : '') + '" data-iper="Biji">Takaran per biji</button><button type="button" class="' + (st.isianPer === 'Adonan' ? 'on' : '') + '" data-iper="Adonan">Takaran per adonan</button></div><div class="hint" style="margin-top:6px">' + (st.isianPer !== 'Adonan' ? 'Isi takaran untuk <b>1 biji</b> (mis. meses 8 g per roti). Tidak dibagi hasil jadi.' : 'Isi takaran untuk <b>1 adonan</b>; dibagi ' + (num(st.hasil) || 1) + ' hasil jadi seperti bahan utama.') + '</div>' : '') + '</td></tr>' +
         idx.map((i) => rowHtml(st.rows[i], i)).join('') +
         '<tr class="radd"><td colspan="6"><button class="btn btn-ghost btn-sm" data-radd="' + g + '">' + icon('plus', 'ico-sm') + (g === 'Utama' ? 'Tambah bahan utama' : 'Tambah topping / isian') + '</button></td></tr>';
     }).join('');
@@ -414,6 +451,7 @@ const HppPage = {
       $$('[data-rb]', el).forEach((s) => s.onchange = () => { st.rows[s.dataset.rb].ID_Bahan = s.value; this.dirty = true; redraw(); });
       $$('[data-rt]', el).forEach((s) => s.oninput = () => { st.rows[s.dataset.rt].Takaran = s.value; this.dirty = true; const i = s.dataset.rt, r = st.rows[i]; const sub = $('[data-sub="' + i + '"]', el); if (sub && r.ID_Bahan) sub.textContent = rp(num(r.Takaran) * (unit[r.ID_Bahan] || 0)); $$('[data-gsub]', el).forEach((x) => { x.textContent = rp(gSub(x.dataset.gsub)); }); s.classList.toggle('is-error', s.value !== '' && !(num(s.value) > 0)); paint(); });
       $$('[data-rd]', el).forEach((b) => b.onclick = () => { st.rows.splice(num(b.dataset.rd), 1); this.dirty = true; redraw(); });
+      $$('[data-iper]', el).forEach((b) => b.onclick = () => { st.isianPer = b.dataset.iper; this.dirty = true; redraw(); });
       $$('[data-radd]', el).forEach((b) => b.onclick = () => { st.rows.push({ ID_Bahan: '', Takaran: '', grp: b.dataset.radd }); redraw(); const sel = $$('[data-rb]', el).pop(); if (sel) sel.focus(); });
     };
     const redraw = () => { $('#hrows', el).innerHTML = rowsHtml(); bindRows(); paint(); };
@@ -422,7 +460,7 @@ const HppPage = {
     $('#hcopy', el).onclick = () => this.copyFrom(item, (src, mode, hasil) => {
       const isi = src.rows.map((r) => ({ ID_Bahan: r.ID_Bahan, Takaran: r.Takaran, grp: HPP.grp(r.ID_Bahan) }));
       if (mode === 'utama') st.rows = isi.filter((r) => r.grp === 'Utama').concat(st.rows.filter((r) => r.ID_Bahan && rowGrp(r) === 'Topping'));
-      else st.rows = isi;
+      else { st.rows = isi; st.isianPer = src.isianPer; }
       if (hasil) { st.hasil = src.hasil; $('#hhasil', el).value = src.hasil; }
       this.dirty = true; redraw();
       toast('Resep disalin dari ' + src.nama + '. Sesuaikan ' + (mode === 'utama' ? 'topping/isian' : 'bahannya') + ', lalu tekan Simpan resep.', 'info', 4500);
@@ -438,9 +476,9 @@ const HppPage = {
       const snapR = App.owner.resep.slice(), snapI = App.owner.resepInfo.slice();
       App.owner.resep = App.owner.resep.filter((r) => !(r.Tipe === item.tipe && String(r.ID_Item) === String(item.id)))
         .concat(rows.map((r) => ({ ID: newLocalId('RSP'), Tipe: item.tipe, ID_Item: item.id, ID_Bahan: r.ID_Bahan, Takaran: r.Takaran })));
-      App.owner.resepInfo = App.owner.resepInfo.filter((r) => !(r.Tipe === item.tipe && String(r.ID_Item) === String(item.id))).concat([{ Tipe: item.tipe, ID_Item: item.id, Hasil_Jadi: num(st.hasil) }]);
+      App.owner.resepInfo = App.owner.resepInfo.filter((r) => !(r.Tipe === item.tipe && String(r.ID_Item) === String(item.id))).concat([{ Tipe: item.tipe, ID_Item: item.id, Hasil_Jadi: num(st.hasil), Isian_Per: st.isianPer }]);
       this.dirty = false; O.touch(); this.render();
-      O.send('simpanResep', { tipe: item.tipe, idItem: item.id, hasil: num(st.hasil), rows }, () => { App.owner.resep = snapR; App.owner.resepInfo = snapI; }, 'Resep disimpan, HPP diperbarui ✓');
+      O.send('simpanResep', { tipe: item.tipe, idItem: item.id, hasil: num(st.hasil), isianPer: st.isianPer, rows }, () => { App.owner.resep = snapR; App.owner.resepInfo = snapI; }, 'Resep disimpan, HPP diperbarui ✓');
     };
   },
   // Daftar resep lain yang bisa disalin ke resep yang sedang dibuka
@@ -457,7 +495,7 @@ const HppPage = {
       const nm = name(r.Tipe, String(r.ID_Item)); if (!nm) return;
       const rows = HPP.rows(r.Tipe, r.ID_Item), hasil = HPP.hasil(r.Tipe, r.ID_Item);
       const u = rows.filter((x) => HPP.grp(x.ID_Bahan) === 'Utama'), t = rows.filter((x) => HPP.grp(x.ID_Bahan) === 'Topping');
-      src.push({ tipe: r.Tipe, id: r.ID_Item, nama: nm, rows, hasil, u: u.length, t: t.length, per: rows.reduce((s, x) => s + num(x.Takaran) * (unit[x.ID_Bahan] || 0), 0) / hasil });
+      src.push({ tipe: r.Tipe, id: r.ID_Item, nama: nm, rows, hasil, u: u.length, t: t.length, isianPer: HPP.isianPer(r.Tipe, r.ID_Item), per: HPP.calc(r.Tipe, rows, hasil, HPP.isianPer(r.Tipe, r.ID_Item)).per });
     });
     src.sort((a, b) => (a.tipe === item.tipe ? 0 : 1) - (b.tipe === item.tipe ? 0 : 1) || a.nama.localeCompare(b.nama, 'id'));
     if (!src.length) return toast('Belum ada resep lain yang bisa disalin.', 'warn');
