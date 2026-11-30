@@ -545,3 +545,11 @@ input[type=range] { width: 100%; accent-color: var(--maroon); }
 .step.sm button { width: 38px; height: 38px; border: 0; background: transparent; color: var(--maroon); display: grid; place-items: center; border-radius: 10px; }
 .step.sm button:disabled { opacity: .3; }
 .step.sm span { min-width: 24px; text-align: center; font-weight: 700; }
+
+/* ---------- v1.6.0: HPP otomatis & keuntungan ---------- */
+.input.is-auto { background: var(--paper); color: var(--maroon); font-weight: 700; cursor: default; }
+.profit { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--ok-bg, #E4ECD9); color: #34501C; }
+.profit .row b { font-size: 20px; font-family: var(--serif); color: var(--ok, #4F6E2E); }
+.profit.neg { background: #F6DADA; color: #7A1E1E; } .profit.neg .row b { color: var(--bad); }
+.profit .muted { color: inherit; opacity: .75; }
+.boxsim b.pos { color: var(--ok, #4F6E2E); } .boxsim b.neg { color: var(--bad); }
