@@ -553,3 +553,7 @@ input[type=range] { width: 100%; accent-color: var(--maroon); }
 .profit.neg { background: #F6DADA; color: #7A1E1E; } .profit.neg .row b { color: var(--bad); }
 .profit .muted { color: inherit; opacity: .75; }
 .boxsim b.pos { color: var(--ok, #4F6E2E); } .boxsim b.neg { color: var(--bad); }
+
+/* ---------- v1.7.0: tombol sedang menyimpan = abu-abu & tidak bisa ditekan ---------- */
+.btn.is-busy, .btn.is-busy:hover, .btn.is-busy:active { background: #A89C93 !important; border-color: #A89C93 !important; color: #fff !important; opacity: 1 !important; cursor: progress; pointer-events: none; box-shadow: none !important; transform: none !important; }
+.btn.is-busy .spin { border-color: rgba(255, 255, 255, .45); border-top-color: #fff; }

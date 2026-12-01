@@ -255,6 +255,41 @@ function toast(msg, type = 'ok', ms = 2600) {
 }
 
 // ---------------------------------------------------------------- modal
+// ---------------------------------------------------------------- tombol Kembali HP/browser
+// Setiap jendela (modal) yang terbuka = satu "lapisan". Tombol Kembali menutup lapisan teratas dulu,
+// baru mundur ke halaman sebelumnya. Satu entri riwayat penjaga dipakai bersama oleh semua lapisan.
+const Back = {
+  layers: [], guard: false, skip: 0, t: null,
+  push(fn) {
+    this.layers.push(fn); clearTimeout(this.t);
+    if (!this.guard) { history.pushState({ kg: Date.now() }, ''); this.guard = true; }
+    return fn;
+  },
+  drop(fn) {
+    const i = this.layers.lastIndexOf(fn); if (i < 0) return;
+    this.layers.splice(i, 1);
+    if (this.layers.length || !this.guard) return;
+    clearTimeout(this.t);
+    this.t = setTimeout(() => {                     // jeda kecil: bila jendela lain langsung dibuka, penjaga dipakai ulang
+      if (this.layers.length || !this.guard) return;
+      this.guard = false;
+      if (history.state && history.state.kg) { this.skip++; history.back(); }
+    }, 80);
+  },
+  pageChanged() { this.layers = []; this.guard = false; clearTimeout(this.t); }
+};
+window.addEventListener('popstate', (e) => {
+  if (Back.skip) { Back.skip--; return; }
+  if (Back.guard) {
+    Back.guard = false;
+    const fn = Back.layers.pop();
+    if (Back.layers.length) { history.pushState({ kg: Date.now() }, ''); Back.guard = true; }
+    if (fn) fn(true);
+    return;
+  }
+  if (e.state && e.state.kg && !Back.layers.length) { Back.skip++; history.back(); }   // penjaga lama → lewati
+});
+
 const Modal = {
   open({ title = '', body = '', foot = '', cls = '', onClose, head } = {}) {
     const ov = document.createElement('div');
@@ -262,12 +297,13 @@ const Modal = {
     ov.innerHTML = '<div class="modal ' + cls + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
       (head !== undefined ? head : '<div class="modal-head"><h3>' + esc(title) + '</h3><button class="icon-btn" data-close aria-label="Tutup">' + icon('x') + '</button></div>') +
       '<div class="modal-body">' + body + '</div>' + (foot ? '<div class="modal-foot">' + foot + '</div>' : '') + '</div>';
-    const close = () => { if (!ov.isConnected) return; ov.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
+    const close = (fromBack) => { if (!ov.isConnected) return; ov.remove(); document.removeEventListener('keydown', onKey); if (fromBack !== true) Back.drop(close); onClose && onClose(); };
+    Back.push(close);
     const onKey = (e) => { if (e.key === 'Escape' && ov === $('#modals').lastElementChild) close(); };
     ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('[data-close]')) close(); });
     document.addEventListener('keydown', onKey);
     $('#modals').appendChild(ov);
-    const m = ov.firstElementChild; m.close = close;
+    const m = ov.firstElementChild; m.close = () => close();
     setTimeout(() => { const f = m.querySelector('[autofocus]'); if (f) f.focus(); }, 50);
     return m;
   },
@@ -313,11 +349,28 @@ const Modal = {
 };
 
 // tombol → spinner selama proses
+// Tombol sedang memproses: tidak bisa ditekan lagi + abu-abu sampai selesai
 async function busy(btn, fn) {
   if (!btn) return fn();
-  const html = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>' + (btn.dataset.busy ? esc(btn.dataset.busy) : '');
-  try { return await fn(); } finally { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = html; } }
+  if (btn.classList.contains('is-busy')) return;
+  const html = btn.innerHTML; btn.disabled = true; btn.classList.add('is-busy'); btn.setAttribute('aria-busy', 'true');
+  btn.innerHTML = '<span class="spin"></span>' + esc(btn.dataset.busy || '');
+  try { return await fn(); } finally { if (btn.isConnected) { btn.disabled = false; btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); btn.innerHTML = html; } }
 }
+// Kunci tombol simpan berdasarkan id selama data dikirim ke server (tetap terkunci walau halaman digambar ulang)
+const Saving = {
+  ids: new Map(),
+  async run(id, label, fn) {
+    if (this.ids.has(id)) return;
+    this.ids.set(id, label || ' Menyimpan…'); this.apply();
+    try { return await fn(); } finally { this.ids.delete(id); this.apply(id); }
+  },
+  apply(done) {
+    this.ids.forEach((label, id) => { const b = document.getElementById(id); if (b && !b.classList.contains('is-busy')) { b.dataset.html = b.innerHTML; b.disabled = true; b.classList.add('is-busy'); b.innerHTML = '<span class="spin"></span>' + esc(label); } });
+    if (done) { const b = document.getElementById(done); if (b && b.classList.contains('is-busy') && b.dataset.html !== undefined) { b.disabled = false; b.classList.remove('is-busy'); b.innerHTML = b.dataset.html; delete b.dataset.html; } }
+  }
+};
+new MutationObserver(() => { if (Saving.ids.size) Saving.apply(); }).observe(document.documentElement, { childList: true, subtree: true });
 
 // ---------------------------------------------------------------- router SPA (halaman tidak dibuang)
 const Pages = {};
@@ -332,6 +385,7 @@ function route() {
   let el = host.querySelector('.page[data-page="' + name + '"]');
   if (!el) { el = document.createElement('section'); el.className = 'page'; el.dataset.page = name; el.innerHTML = def.template(); host.appendChild(el); def.init && def.init(el); }
   $$('.page', host).forEach((p) => { p.hidden = p !== el; });
+  if (App.currentPage !== name) Back.pageChanged();
   App.currentPage = name;
   $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === name));
   const t = $('#topTitle'); if (t) t.textContent = def.title;

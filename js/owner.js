@@ -346,7 +346,26 @@ const HppPage = {
     $$('#htabs [data-t]', el).forEach((b) => b.onclick = () => { this.tab = b.dataset.t; $$('#htabs button', el).forEach((x) => x.classList.toggle('on', x === b)); this.render(); });
     App.hooks.ownerChanged = chainHook(App.hooks.ownerChanged, () => { if (App.currentPage === 'hpp' && !this.dirty) this.render(); });
   },
-  show() { this.render(); },
+  // Item yang dibuka tercatat di alamat (#/hpp/Produk~ID) → tombol Kembali HP kembali ke daftar
+  async show(el, param) {
+    if (param) {
+      if (param === this._key && this.sel && this.dirty) return;      // tetap di resep yang sedang diubah (perubahan tidak hilang)
+      const [tipe, id] = param.split('~');
+      this.tab = 'resep'; $$('#htabs button').forEach((x) => x.classList.toggle('on', x.dataset.t === 'resep'));
+      if (['Produk', 'Varian', 'Topping', 'AddOn'].includes(tipe)) this.filter = tipe;
+      this.sel = this.items().find((i) => i.tipe === tipe && String(i.id) === id) || null;
+      this._key = param;
+    } else if (this.sel) {
+      if (this.dirty && !(await Modal.confirm('Buang perubahan?', 'Resep <b>' + esc(this.sel.nama) + '</b> belum disimpan.', { ok: 'Buang', danger: true }))) { go('hpp', this._key); return; }
+      this.dirty = false; this.sel = null;
+    }
+    this.render();
+  },
+  open(item) {
+    const key = item.tipe + '~' + item.id;
+    if (this.sel) { this.dirty = false; location.replace('#/hpp/' + encodeURIComponent(key)); } else go('hpp', key);   // ganti item: tidak menumpuk riwayat
+  },
+  closeDetail() { this.dirty = false; if (/^#\/hpp\/./.test(location.hash)) history.back(); else { this.sel = null; this.render(); } },
   items() {
     const P = O.list('produk').filter((p) => p.Status !== 'Nonaktif');
     if (this.filter === 'Produk') return P.filter((p) => p.Tipe_Jual !== 'Varian').map((p) => {
@@ -374,9 +393,9 @@ const HppPage = {
     body.innerHTML = '<div class="split' + (this.sel ? ' detail-open' : '') + '" id="hsplit"><div class="split-list"><div class="pills wrap" style="margin-bottom:10px">' + ['Produk', 'Varian', 'Topping', 'Add-On'].map((f) => '<button class="pill' + (f === this.filter ? ' active' : '') + '" data-f="' + f + '">' + f + '</button>').join('') + '</div>' +
       '<div class="list">' + (items.length ? items.map((i) => { const mg = HPP.margin(i.harga, i.hpp); return '<button class="li' + (this.sel && this.sel.id === i.id ? ' sel' : '') + '" data-i="' + esc(i.id) + '" style="text-align:left;width:100%"><div class="grow"><div class="t">' + esc(i.nama) + '</div><div class="s">HPP ' + rp(i.hpp) + ' / ' + esc(i.unit) + (i.isiBox ? ' · dari produk isi' : HPP.rows(i.tipe, i.id).length ? '' : ' · <i>tanpa resep</i>') + '</div><div class="row wrap" style="margin-top:4px;gap:6px">' + marginBadge(mg) + (i.harga ? untungBadge(i.harga - i.hpp) : '') + '</div></div>' + icon('chevron') + '</button>'; }).join('') : '<div class="empty">Belum ada item.</div>') + '</div></div>' +
       '<div class="split-detail" id="hdetail">' + (this.sel ? '' : '<div class="card card-pad empty">Pilih item di sebelah kiri untuk mengisi resep.</div>') + '</div></div>';
-    $$('[data-f]', body).forEach((b) => b.onclick = () => { this.filter = b.dataset.f === 'Add-On' ? 'AddOn' : b.dataset.f; this.sel = null; this.render(); });
+    $$('[data-f]', body).forEach((b) => b.onclick = () => { this.filter = b.dataset.f === 'Add-On' ? 'AddOn' : b.dataset.f; const had = this.sel; this.sel = null; this.dirty = false; if (had && /^#\/hpp\/./.test(location.hash)) location.replace('#/hpp'); else this.render(); });
     $$('[data-f]', body).forEach((b) => b.classList.toggle('active', (b.dataset.f === 'Add-On' ? 'AddOn' : b.dataset.f) === this.filter));
-    $$('[data-i]', body).forEach((b) => b.onclick = () => { this.sel = items.find((i) => i.id === b.dataset.i); this.render(); });
+    $$('[data-i]', body).forEach((b) => b.onclick = async () => { const it = items.find((i) => i.id === b.dataset.i); if (this.sel && this.dirty && !(await Modal.confirm('Buang perubahan?', 'Resep <b>' + esc(this.sel.nama) + '</b> belum disimpan.', { ok: 'Buang', danger: true }))) return; this.open(it); });
     if (this.sel) this.detail(this.sel);
   },
   detailIsiBox(item) {
@@ -391,7 +410,7 @@ const HppPage = {
           pakets.map((b) => { const h = item.hpp * num(b.Isi) + HPP.kemPaket(b); return '<tr><td class="nw b-isi">Box isi ' + b.Isi + '</td><td class="r" data-l="Harga">' + rp(b.Harga_Jual) + '</td><td class="r" data-l="HPP*">' + rp(h) + '</td><td class="r" data-l="Untung"><b class="' + (b.Harga_Jual - h < 0 ? 'neg' : 'pos') + '">' + rp(b.Harga_Jual - h) + '</b></td><td class="r b-mg">' + marginBadge(HPP.margin(b.Harga_Jual, h)) + '</td><td class="r" data-l="Harga saran">' + rp(Math.ceil(h / (1 - target / 100) / 500) * 500) + '</td></tr>'; }).join('') +
           '</table></div><div class="hint">*HPP box = rata-rata HPP isi × jumlah isi + kemasan box.</div>' : '<div class="hint" style="margin-top:8px">Belum ada paket box. Tambahkan di Kelola Menu → Paket Box.</div>') + '</div></div>';
       $('#hrange2', el).oninput = (e) => { target = num(e.target.value); paint(); };
-      const back = $('#hback', el); if (back) back.onclick = () => { this.sel = null; this.render(); };
+      const back = $('#hback', el); if (back) back.onclick = () => this.closeDetail();
     };
     paint();
   },
@@ -478,8 +497,8 @@ const HppPage = {
       toast('Resep disalin dari ' + src.nama + '. Sesuaikan ' + (mode === 'utama' ? 'topping/isian' : 'bahannya') + ', lalu tekan Simpan resep.', 'info', 4500);
     });
     $('#hnewb', el).onclick = () => formModal({ title: 'Bahan baru', sheet: 'Bahan_Baku', fields: DEF.Bahan_Baku, onSaved: () => { this.dirty = false; this.render(); } });
-    $('#hcancel', el).onclick = () => { this.dirty = false; this.sel = null; this.render(); };
-    const back = $('#hback', el); if (back) back.onclick = () => { this.dirty = false; this.sel = null; this.render(); };
+    $('#hcancel', el).onclick = () => this.closeDetail();
+    const back = $('#hback', el); if (back) back.onclick = () => this.closeDetail();
     $('#hsave', el).onclick = () => {
       if (st.rows.some((r) => r.ID_Bahan && !(num(r.Takaran) > 0))) { redraw(); return toast('Takaran harus lebih dari 0.', 'error'); }
       if (!(num(st.hasil) >= 1)) return toast('Hasil jadi minimal 1.', 'error');
@@ -491,7 +510,7 @@ const HppPage = {
       App.owner.resepInfo = App.owner.resepInfo.filter((r) => !(r.Tipe === item.tipe && String(r.ID_Item) === String(item.id))).concat([{ Tipe: item.tipe, ID_Item: item.id, Hasil_Jadi: num(st.hasil), Isian_Per: st.isianPer }]);
       HPP.syncManual();
       this.dirty = false; O.touch(); this.render();
-      O.send('simpanResep', { tipe: item.tipe, idItem: item.id, hasil: num(st.hasil), isianPer: st.isianPer, rows }, () => { App.owner.resep = snapR; App.owner.resepInfo = snapI; }, 'Resep disimpan, HPP diperbarui ✓');
+      Saving.run('hsave', ' Menyimpan…', () => O.send('simpanResep', { tipe: item.tipe, idItem: item.id, hasil: num(st.hasil), isianPer: st.isianPer, rows }, () => { App.owner.resep = snapR; App.owner.resepInfo = snapI; HPP.syncManual(); this.render(); }, 'Resep disimpan, HPP diperbarui ✓'));
     };
   },
   // Daftar resep lain yang bisa disalin ke resep yang sedang dibuka
@@ -821,8 +840,8 @@ const Akun = {
     if (navigator.onLine === false) return toast('Menyimpan pengaturan butuh internet.', 'warn');
     const snapO = Object.assign({}, App.owner.pengaturan), snapM = Object.assign({}, App.menu.pengaturan);
     Object.assign(App.owner.pengaturan, data); Object.assign(App.menu.pengaturan, data);
-    O.touch(); App.hooks.menuChanged(); toast('Pengaturan disimpan', 'ok', 1500);
-    O.send('simpanPengaturan', data, () => { App.owner.pengaturan = snapO; App.menu.pengaturan = snapM; App.hooks.menuChanged(); });
+    O.touch(); App.hooks.menuChanged();
+    Saving.run(btn.id, ' Menyimpan…', () => O.send('simpanPengaturan', data, () => { App.owner.pengaturan = snapO; App.menu.pengaturan = snapM; App.hooks.menuChanged(); }, 'Pengaturan disimpan ✓'));
   },
   async logo(file) {
     if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return toast('Format harus PNG, JPG, atau WebP.', 'error');
@@ -899,6 +918,6 @@ function chainHook(a, b) { return (...x) => { a && a(...x); b(...x); }; }
 
 registerPage('laporan', { title: 'Laporan', owner: true, template: () => Laporan.template(), init: (el) => Laporan.init(el), show: () => Laporan.show() });
 registerPage('menu', { title: 'Kelola Menu', owner: true, template: () => MenuPage.template(), init: (el) => MenuPage.init(el), show: () => MenuPage.show() });
-registerPage('hpp', { title: 'Kalkulator HPP', owner: true, template: () => HppPage.template(), init: (el) => HppPage.init(el), show: () => HppPage.show() });
+registerPage('hpp', { title: 'Kalkulator HPP', owner: true, template: () => HppPage.template(), init: (el) => HppPage.init(el), show: (el, param) => HppPage.show(el, param) });
 registerPage('promo', { title: 'Promo', owner: true, template: () => PromoPage.template(), init: (el) => PromoPage.init(el), show: () => PromoPage.show() });
 registerPage('akun', { title: 'Akun', template: () => Akun.template(), init: (el) => Akun.init(el), show: () => Akun.show() });
