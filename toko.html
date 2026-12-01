@@ -16,17 +16,34 @@
 <link rel="preconnect" href="https://lh3.googleusercontent.com">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/toko.css?v=1.7.0">
+<!-- huruf dimuat tanpa menahan tampilan -->
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;500;600;700&display=swap"></noscript>
+<link rel="stylesheet" href="css/toko.css?v=1.8.0">
+<link rel="preload" as="script" href="js/toko.js?v=1.8.0">
+<script src="js/config.js?v=1.8.0"></script>
+<script>
+/* Mulai mengambil menu SEKARANG, bersamaan dengan memuat tampilan (tidak menunggu toko.js) */
+(function () {
+  try {
+    var u = window.KESH_CONFIG && KESH_CONFIG.GAS_URL;
+    if (!u || u.indexOf('GANTI_') >= 0 || !window.fetch) return;
+    window.__tokoMenu = fetch(u, { method: 'POST', redirect: 'follow', cache: 'no-store', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'tokoMenu', data: {} }) })
+      .then(function (r) { return r.text(); }).then(function (t) { return JSON.parse(t); }).catch(function () { return null; });
+  } catch (e) { /* toko.js akan mencoba lagi */ }
+})();
+</script>
 </head>
 <body>
 <div id="app" aria-live="polite">
-  <div class="boot"><div class="boot-dot"></div><div>Memuat menu…</div></div>
+  <div class="skel-page" aria-label="Memuat menu">
+    <div class="skel-hero"><div class="skel-logo"></div><div><div class="skel-line w60"></div><div class="skel-line w40"></div></div></div>
+    <div class="skel-grid"><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div></div>
+  </div>
 </div>
 <div id="sheets"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <noscript>Aktifkan JavaScript untuk memesan.</noscript>
-<script src="js/config.js?v=1.7.0" defer></script>
-<script src="js/toko.js?v=1.7.0" defer></script>
+<script src="js/toko.js?v=1.8.0" defer></script>
 </body>
 </html>

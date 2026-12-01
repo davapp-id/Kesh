@@ -85,9 +85,16 @@ const S = {
   sub() { return this.cart.reduce((s, x) => s + x.harga * x.qty, 0); }
 };
 
-function img(src, alt, cls = '') {
+// Foto Google Drive (lh3) diminta sesuai ukuran layar → lebih kecil & cepat.
+// Beberapa foto pertama dimuat segera (prioritas tinggi), sisanya saat mendekati layar.
+const LH = /^https:\/\/lh3\.googleusercontent\.com\/.+=w\d+$/;
+const lhW = (u, w) => u.replace(/=w\d+$/, '=w' + w);
+let EAGER = 0;
+function img(src, alt, cls = '', w = 400, sizes = '(min-width:1000px) 260px, (min-width:700px) 31vw, 46vw') {
   if (!src) return '<div class="noimg ' + cls + '"><span>' + esc((alt || '?')[0]) + '</span></div>';
-  return '<img class="' + cls + '" src="' + esc(src) + '" alt="' + esc(alt) + '" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg ' + cls + '&quot;><span>' + esc((alt || '?')[0]) + '</span></div>\'">';
+  const lh = LH.test(src), eager = EAGER > 0 && (EAGER--, true);
+  const set = lh && w <= 480 && sizes ? ' srcset="' + esc(lhW(src, 300)) + ' 300w, ' + esc(lhW(src, 480)) + ' 480w" sizes="' + sizes + '"' : '';
+  return '<img class="' + cls + '" src="' + esc(lh ? lhW(src, w) : src) + '"' + set + ' alt="' + esc(alt) + '" ' + (eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"') + ' decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg ' + cls + '&quot;><span>' + esc((alt || '?')[0]) + '</span></div>\'">';
 }
 const bigImg = (u) => String(u || '').replace(/=w\d+$/, '=w900');
 
@@ -121,6 +128,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') Sheet.clos
 
 // ---------------------------------------------------------------- halaman utama
 function render() {
+  EAGER = 6;
   const t = S.toko, nama = t.Nama_Usaha || 'Teras Visena';
   document.title = 'Pesan Online — ' + nama;
   const cats = S.list('kategori').slice().sort(byUrut).filter((k) => S.visible().some((p) => p.ID_Kategori === k.ID));
@@ -231,7 +239,7 @@ function openProduct(p, edit) {
     return h;
   };
   const ov = Sheet.open('<button class="xbtn float" data-close aria-label="Tutup">' + ic('x') + '</button>' +
-    '<div class="sheet-b"><div class="ps-img">' + img(bigImg(p.Foto_URL), p.Nama) + '</div><h2>' + esc(p.Nama) + '</h2>' + (p.Deskripsi ? '<p class="ps-desc">' + esc(p.Deskripsi) + '</p>' : '') + '<div id="pcfg"></div></div>' +
+    '<div class="sheet-b"><div class="ps-img">' + img(p.Foto_URL, p.Nama, '', 600, '') + '</div><h2>' + esc(p.Nama) + '</h2>' + (p.Deskripsi ? '<p class="ps-desc">' + esc(p.Deskripsi) + '</p>' : '') + '<div id="pcfg"></div></div>' +
     '<div class="sheet-f"><button class="btn pri big" id="padd"></button><div class="hint" id="phint"></div></div>', { cls: 'ps' });
   const step = (k, val, lbl, dis, id = '') => '<div class="step"><button type="button" data-st="' + k + '" data-id="' + esc(id) + '" data-d="-1" aria-label="Kurangi ' + esc(lbl) + '"' + (val > (k === 'f' ? 0 : 1) ? '' : ' disabled') + '>' + ic('minus') + '</button><span>' + val + '</span><button type="button" data-st="' + k + '" data-id="' + esc(id) + '" data-d="1" aria-label="Tambah ' + esc(lbl) + '"' + (dis ? ' disabled' : '') + '>' + ic('plus') + '</button></div>';
   const draw = () => {
@@ -418,7 +426,7 @@ function openCart() {
   const ov = Sheet.open('<div class="sheet-h"><h2>Keranjang</h2><button class="xbtn plain" data-close aria-label="Tutup">' + ic('x') + '</button></div><div class="sheet-b" id="cbody"></div><div class="sheet-f" id="cfoot"></div>');
   const draw = () => {
     if (!S.cart.length) { $('#cbody', ov).innerHTML = '<div class="empty">' + ic('bag', 'ic-xl') + '<div>Keranjang masih kosong.</div></div>'; $('#cfoot', ov).innerHTML = '<button class="btn big" data-close>Pilih menu</button>'; return; }
-    $('#cbody', ov).innerHTML = S.cart.map((it) => '<div class="ci"><div class="ci-img">' + img(it.foto, it.nama) + '</div><div class="ci-b"><b>' + esc(itemLine(it)) + '</b>' +
+    $('#cbody', ov).innerHTML = S.cart.map((it) => '<div class="ci"><div class="ci-img">' + img(it.foto, it.nama, '', 200, '') + '</div><div class="ci-b"><b>' + esc(itemLine(it)) + '</b>' +
       (it.toppingText ? '<small>' + esc(it.toppingText) + '</small>' : '') + (it.opsiText ? '<small>' + esc(it.opsiText) + '</small>' : '') + (it.ucapan ? '<small class="uc">Tulisan: "' + esc(it.ucapan) + '" (' + it.keping + ' keping)</small>' : '') +
       '<div class="ci-f"><div class="step"><button data-dec="' + it.key + '" aria-label="Kurangi">' + ic('minus') + '</button><span>' + it.qty + '</span><button data-inc="' + it.key + '" aria-label="Tambah"' + (it.qty >= 50 ? ' disabled' : '') + '>' + ic('plus') + '</button></div><b class="ci-p">' + rp(it.harga * it.qty) + '</b></div>' +
       '<div class="ci-a">' + (it.paketId || it.varianId || it.opsi.length || it.ucapan ? '<button class="lnk" data-edit="' + it.key + '">' + ic('edit', 'ic-s') + 'Ubah</button>' : '') + '<button class="lnk bad" data-del="' + it.key + '">' + ic('trash', 'ic-s') + 'Hapus</button></div></div></div>').join('') +
@@ -606,7 +614,10 @@ async function kirimBukti(id, file, metode, done) {
 async function loadMenu(force) {
   const cached = LS.get('menu', null);
   if (cached && !S.menu) { S.menu = cached; render(); }
-  const r = await call('tokoMenu', {});
+  // pakai permintaan menu yang sudah dimulai sejak awal halaman (lihat toko.html), bila ada
+  const early = window.__tokoMenu; window.__tokoMenu = null;
+  let r = early ? await Promise.race([early, sleep(25000).then(() => null)]) : null;
+  if (!r || !r.success) r = await call('tokoMenu', {});
   if (r.success) {
     const changed = !S.menu || JSON.stringify(S.menu) !== JSON.stringify(r.data);
     S.menu = r.data; LS.set('menu', r.data);
@@ -618,6 +629,9 @@ async function loadMenu(force) {
     $('#app').innerHTML = '<div class="boot"><div>' + esc(r.message || 'Menu gagal dimuat.') + '</div><button class="btn pri" onclick="location.reload()">Coba lagi</button></div>';
   }
 }
+
+// Simpan tampilan & foto di HP pembeli → kunjungan berikutnya tampil seketika
+if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => { navigator.serviceWorker.register('toko-sw.js', { scope: './toko' }).catch(() => {}); });
 
 (function start() {
   if (!window.KESH_CONFIG || !window.KESH_CONFIG.GAS_URL || window.KESH_CONFIG.GAS_URL.indexOf('GANTI_') >= 0) { $('#app').innerHTML = '<div class="boot">Alamat server belum diatur.</div>'; return; }

@@ -27,4 +27,5 @@ Langkah lengkap ada di **PANDUAN-INSTALASI.md**.
 | `js/pesanan.js` | Pesanan online: notifikasi, terima/tolak, ongkir, bukti bayar, jadikan transaksi |
 | `js/app.js` | Boot, login online/offline, navigasi, status sinkron |
 | `toko.html`, `js/toko.js`, `css/toko.css` | Halaman toko online untuk pembeli (tanpa login) |
+| `toko-sw.js` | Penyimpan tampilan & foto toko online di HP pembeli (kunjungan berikutnya tampil seketika) |
 | `sw.js`, `pwa.js`, `manifest.webmanifest` | PWA: instal, offline, banner versi baru |

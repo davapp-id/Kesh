@@ -265,3 +265,15 @@ body.noscroll .toasts { bottom: auto; top: calc(14px + env(safe-area-inset-top, 
 .fill-img { border: 0; padding: 0; cursor: pointer; display: block; }
 .tbx .row-b.qty { border-top: 0; margin-top: 14px; padding: 10px 14px; background: var(--surface); border-radius: 14px; }
 @media (max-width: 480px) { .tbx-t { margin-bottom: 6px; } .tbx-t span { display: none; } .tbx-head { padding-top: 8px; } }
+
+/* kerangka saat menu pertama kali dimuat */
+.skel-page { min-height: 100vh; }
+.skel-hero { background: var(--maroon); padding: 22px 16px 26px; display: flex; gap: 16px; align-items: center; }
+.skel-logo { width: 76px; height: 76px; border-radius: 22px; background: rgba(243, 230, 204, .18); flex: none; }
+.skel-line { height: 18px; border-radius: 8px; background: rgba(243, 230, 204, .2); margin: 8px 0; }
+.skel-line.w60 { width: 60vw; max-width: 320px; height: 26px; } .skel-line.w40 { width: 40vw; max-width: 220px; }
+.skel-grid { max-width: 1120px; margin: 70px auto 0; padding: 0 16px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+@media (min-width: 700px) { .skel-grid { grid-template-columns: repeat(4, 1fr); } }
+.skel-card { aspect-ratio: 3 / 4; border-radius: var(--r); background: linear-gradient(100deg, var(--paper) 30%, #F8EFDD 50%, var(--paper) 70%); background-size: 300% 100%; animation: shimmer 1.3s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.card-img img, .fill-img img, .ps-img img { background: var(--paper); }
