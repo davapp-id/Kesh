@@ -311,7 +311,7 @@ function openProduct(p, edit) {
 const TBox = {
   st: {},
   is(p) { return !!p && p.Tipe_Jual === 'Box' && p.Pakai_Topping === 'Y' && S.paketOf(p.ID).length > 0; },
-  fresh(pid) { const pk = S.paketOf(pid); return { paket: pk.length === 1 ? pk[0].ID : '', top: {}, ucOn: false, uc: '', keping: 1, kepManual: false, qty: 1, one: false, edit: null }; },
+  fresh(pid) { const pk = S.paketOf(pid); return { paket: pk.length === 1 ? pk[0].ID : '', top: {}, ucOn: false, uc: '', keping: 1, kepManual: false, qty: 1, one: false, edit: null, seq: [] }; },
   get(pid) { return this.st[pid] || (this.st[pid] = this.fresh(pid)); },
   paket(pid) { return S.paketOf(pid).find((b) => b.ID === this.get(pid).paket) || null; },
   isi(pid) { const b = this.paket(pid); return b ? num(b.Isi) : 0; },
@@ -324,8 +324,8 @@ const TBox = {
     return '<div class="tbx" data-tbx="' + esc(p.ID) + '" id="tbx-' + esc(p.ID) + '">' +
       '<div class="tbx-head"><div class="tbx-t"><b>' + esc(p.Nama) + '</b><span>Pilih ukuran box, lalu ketuk foto donat</span></div>' +
         '<div class="tbx-sizes" style="--n:' + Math.min(4, S.paketOf(p.ID).length) + '">' + S.paketOf(p.ID).map((b) => '<button class="tbx-size" data-k="' + esc(b.ID) + '"><b>Isi ' + esc(b.Isi) + '</b><span>' + rp(b.Harga_Jual) + '</span></button>').join('') + '</div>' +
-        '<div class="tbx-bar"><div class="tbx-prog"><div class="tbx-pt"><b data-r="count"></b><small data-r="hint"></small></div><div class="prog"><i data-r="bar"></i></div></div>' +
-        (S.open() ? '<button class="btn pri" data-r="add"></button>' : '') + '</div></div>' +
+        '<div class="tbx-bar"><div class="tbx-prog"><div class="tbx-pt"><b data-r="count"></b><small data-r="hint"></small></div></div>' +
+        (S.open() ? '<button class="btn pri" data-r="add"></button>' : '') + '</div><div class="tray" data-r="tray" aria-label="Donat yang dipilih"></div></div>' +
       (p.Deskripsi ? '<p class="tbx-desc">' + esc(p.Deskripsi) + '</p>' : '') +
       '<div class="tbx-tools"><button class="lnk" data-r="one"></button><button class="lnk" data-r="reset">Ulangi</button></div>' +
       '<div class="fills tbx-grid" data-r="grid">' + (tops.length ? tops.map((t) => '<div class="fill" data-c="' + esc(t.ID) + '"><button type="button" class="fill-img" data-t="' + esc(t.ID) + '" aria-label="Tambah ' + esc(t.Nama) + '"' + (!t.Foto_URL && t.Warna ? ' style="background:' + esc(t.Warna) + '"' : '') + '>' + (t.Foto_URL ? img(t.Foto_URL, t.Nama) : '') + '<span class="fill-n" hidden></span></button><div class="fill-nm">' + esc(t.Nama) + '</div>' +
@@ -336,20 +336,22 @@ const TBox = {
   bind(root, p) {
     const st = () => this.get(p.ID);
     $$('[data-k]', root).forEach((b) => b.onclick = () => {
-      const s = st(); s.paket = b.dataset.k; let f = this.filled(p.ID); const n = this.isi(p.ID);
-      for (const id of Object.keys(s.top).reverse()) while (f > n && s.top[id] > 0) { s.top[id]--; f--; }
+      const s = st(); s.paket = b.dataset.k; const n = this.isi(p.ID);
+      while (s.seq.length > n) { const id = s.seq.pop(); s.top[id] = Math.max(0, (s.top[id] || 0) - 1); }
       this.refresh(root, p); this.extra(root, p);
     });
     $$('[data-t]', root).forEach((b) => b.onclick = () => {
       const s = st(), n = this.isi(p.ID), id = b.dataset.t;
       if (!S.open()) return toast('Toko online sedang tutup.', 'bad');
       if (!n) return toast('Pilih ukuran box dulu (di atas)', 'bad', 1800);
-      if (s.one) { s.top = { [id]: n }; s.one = false; }
-      else if (this.filled(p.ID) < n) s.top[id] = (s.top[id] || 0) + 1;
+      if (s.one) { s.top = { [id]: n }; s.seq = Array(n).fill(id); s.one = false; }
+      else if (this.filled(p.ID) < n) { s.top[id] = (s.top[id] || 0) + 1; s.seq.push(id); }
       else return toast('Box sudah penuh (' + n + ' donat)', 'bad', 1500);
       this.refresh(root, p);
     });
-    $$('[data-m]', root).forEach((b) => b.onclick = () => { const s = st(), id = b.dataset.m; s.top[id] = Math.max(0, (s.top[id] || 0) - 1); this.refresh(root, p); });
+    $$('[data-m]', root).forEach((b) => b.onclick = () => { const s = st(), id = b.dataset.m; if (!s.top[id]) return; s.top[id]--; const i = s.seq.lastIndexOf(id); if (i >= 0) s.seq.splice(i, 1); this.refresh(root, p); });
+    // ketuk donat di baris pilihan (atas) untuk mengeluarkannya
+    $('[data-r="tray"]', root).onclick = (e) => { const b = e.target.closest('[data-slot]'); if (!b) return; const s = st(), i = num(b.dataset.slot), id = s.seq[i]; if (!id) return; s.seq.splice(i, 1); s.top[id] = Math.max(0, (s.top[id] || 0) - 1); this.refresh(root, p); };
     $('[data-r="one"]', root).onclick = () => { if (!this.isi(p.ID)) return toast('Pilih ukuran box dulu', 'bad', 1500); st().one = !st().one; this.refresh(root, p); };
     $('[data-r="reset"]', root).onclick = () => { this.st[p.ID] = this.fresh(p.ID); this.refresh(root, p); this.extra(root, p); };
     const add = $('[data-r="add"]', root); if (add) add.onclick = () => this.add(root, p);
@@ -365,7 +367,8 @@ const TBox = {
     });
     const cnt = $('[data-r="count"]', root); cnt.textContent = n ? f + ' / ' + n + ' dipilih' + (full ? ' ✓' : '') : 'Pilih ukuran box'; cnt.classList.toggle('ok', full);
     $('[data-r="hint"]', root).textContent = !n ? 'lalu ketuk foto donat' : s.one ? 'Ketuk 1 rasa untuk semua' : f < n ? 'tambah ' + (n - f) + ' lagi' : 'Sudah pas!';
-    $('[data-r="bar"]', root).style.width = (n ? Math.min(100, f / n * 100) : 0) + '%';
+    const tray = $('[data-r="tray"]', root); tray.hidden = !n; tray.style.setProperty('--n', Math.max(n, 6));
+    if (n) tray.innerHTML = Array.from({ length: n }, (_, i) => { const id = s.seq[i]; return id ? '<button type="button" class="slot on" data-slot="' + i + '" title="Ketuk untuk keluarkan">' + slotImg(id) + '</button>' : '<span class="slot"></span>'; }).join('');
     const one = $('[data-r="one"]', root); one.hidden = !n; one.textContent = s.one ? 'Batal pilih satu rasa' : 'Satu rasa untuk semua';
     $('[data-r="reset"]', root).textContent = s.edit ? 'Batal ubah' : 'Ulangi';
     const add = $('[data-r="add"]', root);
@@ -391,7 +394,7 @@ const TBox = {
     });
   },
   edit(p, it) {
-    this.st[p.ID] = Object.assign(this.fresh(p.ID), { paket: it.paketId, top: Object.assign({}, it.topping), ucOn: !!it.ucapan, uc: it.ucapan || '', keping: it.keping || 1, kepManual: true, qty: it.qty, edit: it.key });
+    this.st[p.ID] = Object.assign(this.fresh(p.ID), { paket: it.paketId, top: Object.assign({}, it.topping), seq: [].concat(...Object.entries(it.topping).map(([k, v]) => Array(num(v)).fill(k))), ucOn: !!it.ucapan, uc: it.ucapan || '', keping: it.keping || 1, kepManual: true, qty: it.qty, edit: it.key });
     const root = $('#tbx-' + CSS.escape(p.ID)); if (!root) return;
     this.refresh(root, p); this.extra(root, p);
     window.scrollTo({ top: root.getBoundingClientRect().top + window.scrollY - (($('#cats') || {}).offsetHeight || 0) - 8, behavior: 'smooth' });
@@ -410,13 +413,24 @@ const TBox = {
     if (i >= 0) S.cart[i] = it;
     else { const same = S.cart.find((x) => x.sig === it.sig); if (same) same.qty = Math.min(50, same.qty + it.qty); else S.cart.push(it); }
     S.saveCart();
-    toast((s.edit ? 'Diubah: ' : 'Masuk keranjang: ') + 'box isi ' + b.Isi + ' ✓', 'ok', 1800);
+    const wasEdit = !!s.edit, seq = s.seq.slice();
     this.st[p.ID] = this.fresh(p.ID);
     this.refresh(root, p); this.extra(root, p);
-    const y = root.getBoundingClientRect().top + window.scrollY - (($('#cats') || {}).offsetHeight || 0) - 8;
-    if (window.scrollY > y) window.scrollTo({ top: y, behavior: 'smooth' });
+    const toTop = () => { const y = root.getBoundingClientRect().top + window.scrollY - (($('#cats') || {}).offsetHeight || 0) - 8; if (window.scrollY > y) window.scrollTo({ top: y, behavior: 'smooth' }); };
+    if (wasEdit) { toast('Pesanan diubah ✓', 'ok', 1600); openCart(); return; }
+    // jendela pilihan: tambah kotak lagi atau lanjut pesan
+    const ov = Sheet.open('<div class="pop-b"><div class="pop-dn">' + seq.map((id) => '<span class="slot on">' + slotImg(id) + '</span>').join('') + '</div>' +
+      '<h2>Kotak masuk keranjang</h2><p>Box isi ' + esc(b.Isi) + (it.qty > 1 ? ' × ' + it.qty : '') + ' · ' + rp(it.harga * it.qty) + '<br>Mau tambah kotak lagi? Pilih kotak lagi. Atau lanjut untuk buat pesanan.</p>' +
+      '<button class="btn big" data-pop="lagi">Pilih kotak lagi</button><button class="btn pri big" data-pop="lanjut">Lanjut pesan</button></div>', { cls: 'pop' });
+    $('[data-pop="lagi"]', ov).onclick = () => { Sheet.close(); setTimeout(toTop, 250); };
+    $('[data-pop="lanjut"]', ov).onclick = () => { Sheet.close(); setTimeout(() => openCart(), 260); };
   }
 };
+// foto kecil bulat untuk baris donat terpilih
+function slotImg(id) {
+  const t = S.toppings().find((x) => x.ID === id) || {};
+  return t.Foto_URL ? '<img src="' + esc(LH.test(t.Foto_URL) ? lhW(t.Foto_URL, 120) : t.Foto_URL) + '" alt="' + esc(t.Nama || '') + '" decoding="async">' : '<i style="background:' + esc(t.Warna || '#C8924A') + '"></i>';
+}
 function setCatsH() { const c = $('#cats'); if (c) document.documentElement.style.setProperty('--cats', c.offsetHeight + 'px'); }
 window.addEventListener('resize', setCatsH);
 
