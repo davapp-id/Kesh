@@ -7,7 +7,7 @@
    • Server GAS    : TIDAK pernah disimpan (menu, pesanan, status selalu langsung dari server)
    ========================================================================= */
 'use strict';
-const VERSION = 'toko-3';
+const VERSION = 'toko-4';
 const STATIC = VERSION + '-static', IMG = 'toko-img', FONT = 'toko-font', PAGE = 'toko-page';
 const IMG_MAX = 150;
 
@@ -51,4 +51,16 @@ self.addEventListener('fetch', (e) => {
   if (url.hostname === 'lh3.googleusercontent.com') { e.respondWith(fromCacheFirst(IMG, req, true).catch(() => fetch(req))); return; }
   if (/fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) { e.respondWith(fromCacheFirst(FONT, req).catch(() => fetch(req))); return; }
   if (url.origin === location.origin) { e.respondWith(fromCacheFirst(STATIC, req).catch(() => fetch(req))); }
+});
+
+// Ketuk notifikasi kabar pesanan → buka/kembali ke halaman "Pesanan saya"
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || 'toko.html#pesanan', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const tab = all.find((c) => c.url.indexOf('toko.html') >= 0);
+    if (tab) { await tab.focus(); return; }
+    await self.clients.openWindow(url);
+  })());
 });

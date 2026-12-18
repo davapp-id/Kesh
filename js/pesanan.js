@@ -17,6 +17,16 @@ function agoText(d) {
   if (s < 60) return 'baru saja'; if (s < 3600) return Math.floor(s / 60) + ' mnt lalu'; if (s < 86400) return Math.floor(s / 3600) + ' jam lalu';
   return fmtTgl(d) + ' ' + fmtJam(d);
 }
+// Foto kecil donat/isi di rincian pesanan (memakai foto topping dari menu)
+function poThumbs(it) {
+  const src = Object.keys(it.topping || {}).length ? it.topping : null;
+  if (!src) return '';
+  const tops = M.list('topping'), out = [];
+  Object.keys(src).forEach((id) => { const t = tops.find((x) => x.ID === id) || {}; for (let i = 0; i < Math.min(24, num(src[id])); i++) out.push(topImg(t, 'po-dot')); });
+  return out.length ? '<div class="po-dots" aria-hidden="true">' + out.slice(0, 24).join('') + '</div>' : '';
+}
+function kmText(v) { return v === '' || v === undefined || v === null ? '' : '±' + num(v).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' km'; }
+const ULANG = [['1', 'Sekali'], ['3', '3 kali'], ['terus', 'Terus sampai pesanan dibuka']];
 function itemTitle(it) { return it.qty + '× ' + it.nama + (it.isi ? ' isi ' + it.isi : '') + (it.varianNama ? ' — ' + it.varianNama : ''); }
 
 const PO = {
@@ -84,17 +94,48 @@ const PO = {
       (navigator.serviceWorker && navigator.serviceWorker.controller ? navigator.serviceWorker.ready.then((r) => r.showNotification(title, opt)) : Promise.reject()).catch(() => { try { new Notification(title, opt); } catch (e) { /* tidak didukung */ } });
     }
   },
+  // ------------------------------------------------ nada dering (dipilih owner, berlaku di semua HP kasir)
+  nada() { return Nada.valid(App.setting('Nada_Pesanan', 'dingdong')); },
+  ulang() { const u = String(App.setting('Nada_Ulang', '3')); return ULANG.some((x) => x[0] === u) ? u : '3'; },
   beep() {
-    try {
-      const C = this._ac || (this._ac = new (window.AudioContext || window.webkitAudioContext)());
-      if (C.state === 'suspended') C.resume();
-      [988, 784, 988].forEach((f, i) => {
-        const o = C.createOscillator(), g = C.createGain(), t0 = C.currentTime + i * 0.22;
-        o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(C.destination);
-        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.2);
-        o.start(t0); o.stop(t0 + 0.22);
-      });
-    } catch (e) { /* audio tidak tersedia */ }
+    const u = this.ulang();
+    Nada.play(this.nada(), u === '1' ? 1 : 3);
+    if (u === 'terus') this.ringLoop();
+  },
+  // "Terus sampai dibuka": berbunyi tiap 12 detik selama masih ada pesanan Baru dan halaman Pesanan belum dibuka (maks. 10 menit)
+  ringLoop() {
+    if (this._ring) return;
+    const t0 = Date.now();
+    this._ring = setInterval(() => {
+      const masih = (this.list || []).some((o) => o.Status === 'Baru');
+      const dilihat = App.currentPage === 'pesanan' && document.visibilityState === 'visible';
+      if (!masih || dilihat || Date.now() - t0 > 600000) return this.stopRing();
+      Nada.play(this.nada(), 2); if (navigator.vibrate) navigator.vibrate([300, 120, 300]);
+    }, 12000);
+  },
+  stopRing() { clearInterval(this._ring); this._ring = null; },
+  nadaPicker() {
+    let pilih = this.nada(), ul = this.ulang();
+    const owner = App.isOwner;
+    const m = Modal.open({
+      title: 'Nada dering pesanan',
+      body: '<div class="hint" style="margin:0 0 10px">Ketuk ▶ untuk mendengar. Berlaku di semua HP kasir.</div><div class="nada-list" role="radiogroup">' +
+        Nada.LIST.map(([id, nm]) => '<div class="nada-it' + (id === pilih ? ' on' : '') + '" data-n="' + id + '" role="radio" aria-checked="' + (id === pilih) + '" tabindex="0"><span class="nada-r"></span><b class="grow">' + esc(nm) + '</b><button class="icon-btn" data-play="' + id + '" aria-label="Dengar ' + esc(nm) + '">' + icon('play') + '</button></div>').join('') + '</div>' +
+        '<div class="field" style="margin-top:14px"><label>Ulangi bunyi</label><div class="pills wrap" id="nul">' + ULANG.map(([k, l]) => '<button class="pill' + (k === ul ? ' active' : '') + '" data-u="' + k + '">' + l + '</button>').join('') + '</div></div>' +
+        '<div class="notice" style="margin-top:12px">' + icon('info') + '<div>Agar nyaring: besarkan <b>volume media</b> HP, matikan mode senyap, dan biarkan Kesh tetap terbuka (boleh di latar belakang).</div></div>',
+      foot: '<button class="btn btn-outline" data-close>' + (owner ? 'Batal' : 'Tutup') + '</button>' + (owner ? '<button class="btn btn-primary grow" id="nsave" data-busy=" Menyimpan…">Simpan</button>' : '')
+    });
+    const paintSel = () => { $$('.nada-it', m).forEach((r) => { const on = r.dataset.n === pilih; r.classList.toggle('on', on); r.setAttribute('aria-checked', on); }); $$('#nul [data-u]', m).forEach((b) => b.classList.toggle('active', b.dataset.u === ul)); };
+    $$('.nada-it', m).forEach((r) => r.onclick = (e) => { if (e.target.closest('[data-play]')) return; if (owner) { pilih = r.dataset.n; paintSel(); } Nada.play(r.dataset.n, 1); });
+    $$('[data-play]', m).forEach((b) => b.onclick = () => Nada.play(b.dataset.play, 1));
+    $$('#nul [data-u]', m).forEach((b) => b.onclick = () => { if (owner) { ul = b.dataset.u; paintSel(); } });
+    const sv = $('#nsave', m); if (sv) sv.onclick = () => busy(sv, async () => {
+      const r = await api('simpanPengaturan', { Nada_Pesanan: pilih, Nada_Ulang: ul });
+      if (!r.success) return toast(r.message || 'Gagal menyimpan', 'error');
+      [App.menu && App.menu.pengaturan, App.owner && App.owner.pengaturan].forEach((o) => { if (o) { o.Nada_Pesanan = pilih; o.Nada_Ulang = ul; } });
+      if (App.menu) DB.set('menu', App.menu).catch(() => {});
+      m.close(); this.paintNotif(); toast('Nada dering disimpan ✓');
+    });
   },
   markPaid(d) {
     this.dibayar[d.id] = { nota: d.nota, t: Date.now() }; DB.set('po:dibayar', this.dibayar);
@@ -112,12 +153,15 @@ const PO = {
     $('#porefresh', el).onclick = () => busy($('#porefresh', el), () => this.load());
     $('#polink', el).onclick = () => this.shareLink();
   },
-  show() { this.paintNotif(); this.paint(); if (navigator.onLine !== false) this.load(); },
+  show() { this.stopRing(); this.paintNotif(); this.paint(); if (navigator.onLine !== false) this.load(); },
   paintNotif() {
     const el = $('#ponotif'); if (!el) return;
     const can = window.Notification && Notification.permission === 'default';
-    el.innerHTML = can ? '<div class="notice" style="margin-bottom:12px;background:var(--paper);color:var(--text)">' + icon('bell') + '<div class="grow">Nyalakan notifikasi agar HP berbunyi saat ada pesanan baru.</div><button class="btn btn-primary btn-sm" id="ponon">Nyalakan</button></div>' : '';
-    const b = $('#ponon'); if (b) b.onclick = async () => { try { await Notification.requestPermission(); } catch (e) { /* abaikan */ } this.beep(); this.paintNotif(); };
+    el.innerHTML = (can ? '<div class="notice" style="margin-bottom:12px;background:var(--paper);color:var(--text)">' + icon('bell') + '<div class="grow">Nyalakan notifikasi agar HP berbunyi saat ada pesanan baru.</div><button class="btn btn-primary btn-sm" id="ponon">Nyalakan</button></div>' : '') +
+      '<div class="nada-row">' + icon('bell', 'ico-sm') + '<span class="grow"><b>Nada:</b> ' + esc(Nada.nama(this.nada())) + ' · ' + esc((ULANG.find((x) => x[0] === this.ulang()) || ULANG[1])[1].replace('Terus sampai pesanan dibuka', 'terus sampai dibuka').toLowerCase()) + '</span><button class="btn btn-outline btn-sm" id="pontes">' + icon('play', 'ico-sm') + 'Tes</button><button class="btn btn-outline btn-sm" id="ponada">' + (App.isOwner ? 'Ubah' : 'Lihat') + '</button></div>';
+    const b = $('#ponon'); if (b) b.onclick = async () => { try { await Notification.requestPermission(); } catch (e) { /* abaikan */ } Nada.play(this.nada(), 1); this.paintNotif(); };
+    $('#pontes').onclick = () => Nada.play(this.nada(), 1);
+    $('#ponada').onclick = () => this.nadaPicker();
   },
   groups() {
     const L = this.list || [];
@@ -147,15 +191,15 @@ const PO = {
   payBadge(o) {
     if (o.Status_Bayar === 'Lunas') return '<span class="badge b-ok">Lunas</span>';
     if (o.Status_Bayar === 'Menunggu Cek') return '<span class="badge b-warn">' + icon('image', 'ico-sm') + 'Cek bukti ' + esc(o.Bayar) + '</span>';
-    return o.Bayar === 'Di Tempat' ? '<span class="badge b-plain">' + (o.Cara === 'Antar' ? 'Bayar saat diterima' : 'Bayar di toko') + '</span>' : '<span class="badge b-warn">' + esc(o.Bayar) + (o.Cara === 'Antar' && o.Status === 'Baru' ? ' setelah ongkir' : ' — belum ada bukti') + '</span>';
+    return o.Bayar === 'Di Tempat' ? '<span class="badge b-plain">' + (o.Cara === 'Antar' ? 'Bayar saat diterima' : 'Bayar di toko') + '</span>' : '<span class="badge b-warn">' + esc(o.Bayar) + (o.Cara === 'Antar' && o.Status === 'Baru' && o.Gratis_Ongkir !== 'Y' ? ' setelah ongkir' : ' — belum ada bukti') + '</span>';
   },
   card(o) {
     const items = (o.Items || []).map(itemTitle);
     return '<div class="card po-card' + (o.Status === 'Baru' ? ' is-new' : '') + '" data-po="' + esc(o.ID) + '" role="button" tabindex="0">' +
       '<div class="row between"><div class="row" style="gap:8px"><b class="po-name">' + esc(o.Nama) + '</b><span class="badge ' + PO_BADGE[o.Status] + '">' + PO_LABEL[o.Status] + (o._lokal ? ' (menunggu kirim)' : '') + '</span></div><span class="small muted">' + agoText(o.Waktu) + '</span></div>' +
-      '<div class="po-meta">' + (o.Cara === 'Antar' ? icon('antar', 'ico-sm') + '<span>Diantar · ' + esc(String(o.Alamat || '').slice(0, 60)) + '</span>' : icon('store', 'ico-sm') + '<span>Ambil di toko</span>') + '</div>' +
+      '<div class="po-meta">' + (o.Cara === 'Antar' ? icon('antar', 'ico-sm') + '<span>Diantar' + (kmText(o.Jarak_Km) ? ' ' + kmText(o.Jarak_Km) : '') + ' · ' + esc(String(o.Alamat || '').slice(0, 60)) + '</span>' + (o.Gratis_Ongkir === 'Y' ? '<span class="badge b-ok">Gratis ongkir</span>' : '') : icon('store', 'ico-sm') + '<span>Ambil di toko</span>') + '</div>' +
       '<div class="po-items">' + esc(items.slice(0, 3).join(' · ')) + (items.length > 3 ? ' <span class="muted">+' + (items.length - 3) + ' lagi</span>' : '') + '</div>' +
-      '<div class="row between" style="margin-top:10px;gap:8px;flex-wrap:wrap"><div class="row wrap" style="gap:6px"><b class="num">' + rp(o.Total) + '</b>' + (num(o.Ongkir) ? '<span class="small muted">(ongkir ' + rp(o.Ongkir) + ')</span>' : (o.Cara === 'Antar' && o.Status === 'Baru' ? '<span class="small muted">+ ongkir</span>' : '')) + this.payBadge(o) + '</div>' +
+      '<div class="row between" style="margin-top:10px;gap:8px;flex-wrap:wrap"><div class="row wrap" style="gap:6px"><b class="num">' + rp(o.Total) + '</b>' + (num(o.Ongkir) ? '<span class="small muted">(ongkir ' + rp(o.Ongkir) + ')</span>' : (o.Cara === 'Antar' && o.Status === 'Baru' && o.Gratis_Ongkir !== 'Y' ? '<span class="small muted">+ ongkir</span>' : '')) + this.payBadge(o) + '</div>' +
       '<div class="row" style="gap:6px"><span class="small muted">' + esc(o.ID) + '</span><button class="icon-btn" data-wa="' + esc(o.WA) + '" data-id="' + esc(o.ID) + '" aria-label="Chat WhatsApp">' + icon('wa') + '</button></div></div></div>';
   },
   asOrder(o) { return { id: o.ID, nama: o.Nama, items: o.Items, subtotal: num(o.Subtotal), ongkir: num(o.Ongkir), total: num(o.Total), bayar: o.Bayar, statusBayar: o.Status_Bayar, cara: o.Cara }; },
@@ -184,13 +228,14 @@ const PO = {
     if (!o) return;
     const aktif = PO_AKTIF_C.indexOf(o.Status) >= 0 && !o._lokal;
     const m = Modal.open({
-      cls: 'wide', title: o.ID,
+      cls: 'wide po-detail', title: o.ID,
       body: '<div class="row wrap" style="gap:8px;margin-bottom:10px"><span class="badge ' + PO_BADGE[o.Status] + '">' + PO_LABEL[o.Status] + '</span>' + this.payBadge(o) + '<span class="small muted">' + fmtTglPanjang(o.Waktu) + ' ' + fmtJam(o.Waktu) + '</span></div>' +
         '<div class="po-who"><div class="grow"><b style="font-size:18px">' + esc(o.Nama) + '</b><div class="small muted">+' + esc(o.WA) + '</div></div><button class="btn btn-outline btn-sm" id="dwa">' + icon('wa', 'ico-sm') + 'Chat</button></div>' +
-        (o.Cara === 'Antar' ? '<div class="notice" style="background:var(--paper);color:var(--text);margin-top:10px">' + icon('antar') + '<div class="grow"><b>Diantar</b><div style="white-space:pre-wrap">' + linkify(o.Alamat) + '</div></div></div>' : '<div class="notice" style="background:var(--paper);color:var(--text);margin-top:10px">' + icon('store') + '<div><b>Ambil di toko</b></div></div>') +
+        (o.Cara === 'Antar' ? '<div class="notice" style="background:var(--paper);color:var(--text);margin-top:10px">' + icon('antar') + '<div class="grow"><b>Diantar</b>' + (kmText(o.Jarak_Km) ? ' <span class="small muted">' + kmText(o.Jarak_Km) + ' dari toko (garis lurus)</span>' : '') + (o.Gratis_Ongkir === 'Y' ? ' <span class="badge b-ok">Gratis ongkir</span>' : '') + '<div style="white-space:pre-wrap">' + linkify(o.Alamat) + '</div>' +
+          (o.Titik ? '<a class="btn btn-outline btn-sm" style="margin-top:8px" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o.Titik) + '" target="_blank" rel="noopener">' + icon('map', 'ico-sm') + 'Buka titik lokasi di Maps</a>' : '') + '</div></div>' : '<div class="notice" style="background:var(--paper);color:var(--text);margin-top:10px">' + icon('store') + '<div><b>Ambil di toko</b></div></div>') +
         (o.Catatan ? '<div class="notice" style="margin-top:10px">' + icon('info') + '<div><b>Catatan pembeli:</b> ' + esc(o.Catatan) + '</div></div>' : '') +
-        '<div style="margin-top:12px">' + (o.Items || []).map((it) => '<div class="cart-item"><div class="ln"><div class="grow"><b>' + esc(itemTitle(it)) + '</b>' + (it.toppingText ? '<div class="sub">' + esc(it.toppingText) + '</div>' : '') + (it.opsiText ? '<div class="sub">' + esc(it.opsiText) + '</div>' : '') + (it.ucapan ? '<span class="ucap">Ucapan: ' + esc(it.ucapan) + ' (' + it.keping + ' keping)</span>' : '') + '</div><b>' + rp(it.subtotal) + '</b></div></div>').join('') + '</div>' +
-        '<div class="summary"><div class="sumline"><span>Subtotal</span><span>' + rp(o.Subtotal) + '</span></div>' + (o.Cara === 'Antar' ? '<div class="sumline"><span>Ongkir' + (aktif && o.Status !== 'Baru' ? ' <button class="linkbtn" id="dongkir">ubah</button>' : '') + '</span><span>' + (o.Status === 'Baru' ? 'ditentukan saat diterima' : rp(o.Ongkir)) + '</span></div>' : '') + '<div class="tot"><span>Total</span><b>' + rp(o.Total) + '</b></div></div>' +
+        '<div style="margin-top:12px">' + (o.Items || []).map((it) => '<div class="cart-item"><div class="ln"><div class="grow"><b>' + esc(itemTitle(it)) + '</b>' + poThumbs(it) + (it.toppingText ? '<div class="sub">' + esc(it.toppingText) + '</div>' : '') + (it.opsiText ? '<div class="sub">' + esc(it.opsiText) + '</div>' : '') + (it.ucapan ? '<span class="ucap">Ucapan: ' + esc(it.ucapan) + ' (' + it.keping + ' keping)</span>' : '') + '</div><b>' + rp(it.subtotal) + '</b></div></div>').join('') + '</div>' +
+        '<div class="summary"><div class="sumline"><span>Subtotal</span><span>' + rp(o.Subtotal) + '</span></div>' + (o.Cara === 'Antar' ? '<div class="sumline"><span>Ongkir' + (aktif && o.Status !== 'Baru' ? ' <button class="linkbtn" id="dongkir">ubah</button>' : '') + '</span><span>' + (o.Status === 'Baru' ? (o.Gratis_Ongkir === 'Y' ? 'gratis' : 'ditentukan saat diterima') : (num(o.Ongkir) ? rp(o.Ongkir) : 'gratis')) + '</span></div>' : '') + '<div class="tot"><span>Total</span><b>' + rp(o.Total) + '</b></div></div>' +
         (o.Bukti ? '<button class="btn btn-outline btn-block" id="dbukti" style="margin-top:12px">' + icon('image', 'ico-sm') + 'Lihat bukti bayar</button>' : '') +
         (o.Catatan_Toko ? '<div class="hint" style="margin-top:10px">Pesan toko ke pembeli: ' + esc(o.Catatan_Toko) + '</div>' : '') +
         (o.No_Nota ? '<div class="hint" style="margin-top:6px">Nota: <b>' + esc(o.No_Nota) + '</b>' + (o._lokal ? ' (tersimpan di perangkat, menunggu kirim)' : '') + '</div>' : '') +
@@ -220,13 +265,15 @@ const PO = {
     const antar = o.Cara === 'Antar';
     const mm = Modal.open({
       title: 'Terima pesanan ' + o.ID,
-      body: (antar ? '<div class="field"><label for="tong">Ongkir (Rp) <span style="color:var(--bad)">*</span></label><input class="input num" id="tong" type="number" inputmode="numeric" min="0" placeholder="Contoh: 10000"><div class="hint">Alamat: ' + esc(String(o.Alamat).slice(0, 120)) + (App.setting('Ongkir_Info') ? '' : '') + '</div></div>' : '') +
+      body: (antar ? '<div class="field"><label for="tong">Ongkir (Rp) <span style="color:var(--bad)">*</span></label><input class="input num" id="tong" type="number" inputmode="numeric" min="0" placeholder="Contoh: 10000"' + (o.Gratis_Ongkir === 'Y' ? ' value="0"' : '') + '>' +
+          (o.Gratis_Ongkir === 'Y' ? '<div class="hint" style="color:var(--ok);font-weight:600">Gratis ongkir otomatis — jarak ' + kmText(o.Jarak_Km) + (num(App.setting('Gratis_Ongkir_Km')) ? ' (batas ' + num(App.setting('Gratis_Ongkir_Km')).toLocaleString('id-ID') + ' km)' : '') + '. Boleh diubah bila perlu.</div>' : '') +
+          '<div class="hint">Alamat: ' + esc(String(o.Alamat).slice(0, 120)) + (kmText(o.Jarak_Km) ? ' · ' + kmText(o.Jarak_Km) + ' dari toko' : '') + '</div></div>' : '') +
         '<div class="field" style="margin-top:10px"><label for="tmsg">Pesan untuk pembeli (opsional)</label><textarea class="input" id="tmsg" placeholder="' + (antar ? 'Contoh: diantar sekitar jam 4 sore' : 'Contoh: bisa diambil mulai jam 10') + '"></textarea></div>' +
         '<div class="summary"><div class="sumline"><span>Subtotal</span><span>' + rp(o.Subtotal) + '</span></div>' + (antar ? '<div class="sumline"><span>Ongkir</span><span id="tongv">Rp0</span></div>' : '') + '<div class="tot"><span>Total</span><b id="ttot">' + rp(o.Subtotal) + '</b></div></div>',
       foot: '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary grow" id="tok">' + icon('check', 'ico-sm') + 'Terima</button>'
     });
     const inp = $('#tong', mm);
-    if (inp) { inp.oninput = () => { $('#tongv', mm).textContent = rp(inp.value); $('#ttot', mm).textContent = rp(num(o.Subtotal) + num(inp.value)); }; setTimeout(() => inp.focus(), 50); }
+    if (inp) { inp.oninput = () => { $('#tongv', mm).textContent = rp(inp.value); $('#ttot', mm).textContent = rp(num(o.Subtotal) + num(inp.value)); }; if (o.Gratis_Ongkir !== 'Y') setTimeout(() => inp.focus(), 50); }
     $('#tok', mm).onclick = () => busy($('#tok', mm), async () => {
       if (antar && inp.value === '') { inp.classList.add('is-error'); return toast('Isi ongkir dulu (boleh 0).', 'warn'); }
       const pesan = $('#tmsg', mm).value.trim();
@@ -251,10 +298,12 @@ const PO = {
     const text = 'Pesan ' + nama + ' sekarang bisa lewat HP 🍩🥐\nPilih menu, ambil di toko atau diantar:\n' + url;
     const m = Modal.open({
       title: 'Link toko online',
-      body: '<div class="field"><label>Alamat toko online</label><div class="row" style="gap:8px"><input class="input" readonly value="' + esc(url) + '" id="lkurl"><button class="btn btn-outline" id="lkcopy" aria-label="Salin">' + icon('copy', 'ico-sm') + '</button></div><div class="hint">Bagikan ke pelanggan lewat status WhatsApp, Instagram, atau cetak di meja kasir.</div></div>',
+      body: '<div class="field"><label>Alamat toko online</label><div class="row" style="gap:8px"><input class="input" readonly value="' + esc(url) + '" id="lkurl"><button class="btn btn-outline" id="lkcopy" aria-label="Salin">' + icon('copy', 'ico-sm') + '</button></div><div class="hint">Bagikan ke pelanggan lewat status WhatsApp, Instagram, atau cetak di meja kasir.</div></div>' +
+        '<button class="btn btn-outline btn-block" id="lkqr" style="margin-top:4px">' + icon('qr', 'ico-sm') + 'QR code toko — tampilkan, unduh, cetak</button>',
       foot: '<a class="btn btn-outline" href="' + esc(url) + '" target="_blank" rel="noopener">Buka</a><button class="btn btn-primary grow" id="lkwa">' + icon('wa', 'ico-sm') + 'Bagikan ke WhatsApp</button>'
     });
     $('#lkcopy', m).onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Link disalin'); } catch (e) { $('#lkurl', m).select(); document.execCommand('copy'); toast('Link disalin'); } };
+    $('#lkqr', m).onclick = () => { m.close(); TokoQR.open(); };
     $('#lkwa', m).onclick = () => { if (navigator.share) navigator.share({ title: nama, text }).catch(() => {}); else window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener'); };
   }
 };
@@ -272,3 +321,79 @@ function toastAction(msg, label, fn, ms = 6000) {
 }
 
 registerPage('pesanan', { title: 'Pesanan Online', template: () => PO.template(), init: (el) => PO.init(el), show: () => PO.show() });
+
+// =========================================================================
+// QR code toko online — tampil, unduh PNG, bagikan, cetak (bekerja offline)
+// =========================================================================
+const TokoQR = {
+  async lib() {
+    if (window.qrcode) return;
+    await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/qrcode.min.js?v=' + window.KESH_CONFIG.APP_VERSION; s.onload = res; s.onerror = () => rej(new Error('Modul QR gagal dimuat. Periksa internet lalu coba lagi.')); document.head.appendChild(s); });
+  },
+  // Poster 1200×1600 (rasio A-series ±3:4): nama toko, QR besar, langkah singkat, alamat link
+  async poster(url) {
+    await this.lib();
+    const q = window.qrcode(0, 'M'); q.addData(url); q.make();
+    const n = q.getModuleCount(), W = 1200, H = 1600, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'), nama = App.setting('Nama_Usaha', 'Teras Visena'), tag = App.setting('Tagline', '');
+    const serif = (getComputedStyle(document.documentElement).getPropertyValue('--serif') || '').trim() || 'Georgia, serif';
+    const sans = (getComputedStyle(document.body).fontFamily || 'sans-serif');
+    try { await document.fonts.ready; } catch (e) { /* abaikan */ }
+    const MAR = '#4A1820', CRE = '#F6EFE2', GOLD = '#C8924A';
+    const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    const fit = (txt, font, max, size) => { let s = size; do { g.font = font.replace('%', s); s -= 2; } while (g.measureText(txt).width > max && s > 20); };
+    g.fillStyle = CRE; g.fillRect(0, 0, W, H);
+    g.fillStyle = MAR; g.fillRect(0, 0, W, 360);
+    let x0 = W / 2;
+    const logo = App.setting('Logo');
+    if (/^data:image\//.test(logo)) {
+      const im = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = logo; });
+      if (im) { g.fillStyle = '#FBF4E6'; rr(W / 2 - 70, 46, 140, 140, 28); g.fill(); g.save(); rr(W / 2 - 64, 52, 128, 128, 24); g.clip(); g.drawImage(im, W / 2 - 64, 52, 128, 128); g.restore(); }
+    }
+    g.textAlign = 'center'; g.fillStyle = CRE;
+    fit(nama, '600 %px ' + serif, W - 140, 84); g.fillText(nama, x0, /^data:image\//.test(logo) ? 272 : 200);
+    if (tag) { g.fillStyle = '#E8D3AE'; fit(tag, '500 %px ' + sans, W - 160, 38); g.fillText(tag, x0, /^data:image\//.test(logo) ? 326 : 262); }
+    // kartu QR
+    const box = 800, bx = (W - box) / 2, by = 430;
+    g.fillStyle = 'rgba(74,24,32,.10)'; rr(bx + 6, by + 12, box, box, 40); g.fill();
+    g.fillStyle = '#FFFFFF'; rr(bx, by, box, box, 40); g.fill();
+    g.strokeStyle = GOLD; g.lineWidth = 6; rr(bx, by, box, box, 40); g.stroke();
+    const quiet = 4, cell = Math.floor((box - 80) / (n + quiet * 2)), qs = cell * (n + quiet * 2), qx = bx + (box - qs) / 2 + quiet * cell, qy = by + (box - qs) / 2 + quiet * cell;
+    g.fillStyle = '#2A0C12';
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect(qx + k * cell, qy + r * cell, cell, cell);
+    // teks bawah
+    g.fillStyle = MAR; g.font = '700 64px ' + sans; g.fillText('Scan untuk pesan online', x0, 1340);
+    g.fillStyle = '#6B5A50'; g.font = '500 36px ' + sans; g.fillText('Pilih menu  •  Isi nama & WA  •  Ambil / diantar', x0, 1408);
+    g.fillStyle = '#8A7A6E'; fit(url, '500 %px ' + sans, W - 120, 28); g.fillText(url, x0, 1500);
+    return c;
+  },
+  async open() {
+    const url = tokoLink(), nama = App.setting('Nama_Usaha', 'Teras Visena');
+    const m = Modal.open({
+      title: 'QR code toko online',
+      body: '<div class="qr-prev" id="qrbox"><span class="spin" style="color:var(--maroon)"></span></div><div class="hint" style="text-align:center;margin-top:8px">Tempel di meja kasir, etalase, atau bagikan ke status WhatsApp. Pelanggan cukup scan dengan kamera HP.</div>',
+      foot: '<button class="btn btn-outline" id="qrprint" disabled>' + icon('printer', 'ico-sm') + 'Cetak</button><button class="btn btn-outline" id="qrshare" disabled>' + icon('share', 'ico-sm') + 'Bagikan</button><button class="btn btn-primary grow" id="qrdl" disabled>' + icon('download', 'ico-sm') + 'Unduh PNG</button>'
+    });
+    let c;
+    try { c = await this.poster(url); } catch (e) { $('#qrbox', m).innerHTML = '<div class="muted">' + esc(e.message) + '</div>'; return; }
+    const png = c.toDataURL('image/png'), file = 'QR-' + nama.replace(/[^\w]+/g, '-') + '.png';
+    $('#qrbox', m).innerHTML = '<img src="' + png + '" alt="QR code toko ' + esc(nama) + '">';
+    ['qrprint', 'qrshare', 'qrdl'].forEach((id) => { $('#' + id, m).disabled = false; });
+    $('#qrdl', m).onclick = () => { const a = document.createElement('a'); a.href = png; a.download = file; document.body.appendChild(a); a.click(); a.remove(); toast('QR diunduh ✓'); };
+    $('#qrshare', m).onclick = async () => {
+      try {
+        const blob = await new Promise((r) => c.toBlob(r, 'image/png')), f = new File([blob], file, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: nama, text: 'Pesan ' + nama + ' online: ' + url });
+        else { $('#qrdl', m).click(); toast('HP ini belum bisa membagikan gambar langsung — QR diunduh, silakan kirim dari galeri.', 'warn', 4500); }
+      } catch (e) { /* dibatalkan */ }
+    };
+    $('#qrprint', m).onclick = () => {
+      const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'; document.body.appendChild(f);
+      const d = f.contentDocument; d.open();
+      d.write('<!doctype html><html><head><title>QR ' + esc(nama) + '</title><style>@page{size:A5;margin:10mm}html,body{margin:0}img{display:block;width:100%;height:auto;max-height:190mm;object-fit:contain;margin:0 auto}</style></head><body><img src="' + png + '"></body></html>');
+      d.close();
+      const go = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast('Gagal membuka dialog cetak.', 'error'); } setTimeout(() => f.remove(), 60000); };
+      const im = d.querySelector('img'); if (im.complete) setTimeout(go, 100); else im.onload = go;
+    };
+  }
+};

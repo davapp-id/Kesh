@@ -94,6 +94,9 @@ Pembeli membuka **`https://USERNAME.github.io/NAMA-REPO/toko.html`**. Link ini a
 
 1. **Jam buka.** Isi jam buka toko.
 2. **Pengantaran.** Nyalakan bila toko melayani antar, lalu isi area antar dan info ongkir.
+   - **Gratis ongkir sampai jarak (km).** Contoh: isi `2` agar pembeli yang titik lokasinya paling jauh 2 km dari toko otomatis mendapat gratis ongkir. Jarak dihitung garis lurus dari titik toko ke titik pembeli.
+   - **Minimal belanja** untuk gratis ongkir boleh dikosongkan.
+   - Fitur ini butuh **lokasi toko** (langkah 4) dan pembeli yang menandai titik lokasinya.
 3. **Cara bayar.** Pilih yang diterima: bayar di tempat, transfer/QRIS, atau keduanya. Untuk transfer, isi nomor rekening dan unggah gambar QRIS. Gambar QRIS langsung tersimpan begitu selesai diunggah (muncul pesan *Gambar QRIS tersimpan ✓*). Pembeli yang halamannya sedang terbuka melihat QRIS baru paling lambat 1 menit kemudian, atau saat mereka membuka halaman isi data.
 4. **Lokasi toko di Google Maps:**
    1. Buka Google Maps.
@@ -102,6 +105,25 @@ Pembeli membuka **`https://USERNAME.github.io/NAMA-REPO/toko.html`**. Link ini a
    4. Tempel link itu di kolom lokasi. Peta otomatis tampil di halaman toko.
 5. **Kelola Menu.** Di setiap produk, isi **Keterangan singkat** dan pastikan ada **foto**. Foto tampil besar di halaman toko. Matikan **Tampilkan di toko online** untuk produk atau **topping** yang hanya dijual di toko. Topping yang disembunyikan tetap bisa dipilih di kasir.
 6. Tekan **Simpan toko online**.
+7. **QR code toko.** Tekan **QR code** (di Akun → Toko online atau Pesanan → Link toko). Dari sana Anda bisa **Unduh PNG**, **Bagikan** ke WhatsApp, atau **Cetak** (ukuran A5) untuk ditempel di meja kasir.
+
+**Titik lokasi pembeli.** Saat memilih *Diantar*, pembeli menekan **Tandai titik lokasi di peta**.
+1. Peta terbuka di lokasi HP pembeli. Ada tombol **Satelit** untuk melihat atap rumah.
+2. Pembeli menggeser peta sampai pin merah tepat di rumahnya.
+3. Pembeli menekan **Pakai titik ini**.
+
+Di Kesh, pesanan itu menampilkan jarak dari toko dan tombol **Buka titik lokasi di Maps** untuk kurir. Peta butuh internet. Bila peta tidak muncul, pembeli tetap bisa menulis alamat saja.
+
+**Nada dering pesanan (Owner).** Buka **Pesanan → Nada → Ubah**.
+- Pilih nada: Ding-dong, Kaching kasir, Dering telepon, Alarm nyaring, Marimba, atau Bip bip. Tekan ▶ untuk mendengar.
+- Pilih ulangan: sekali, 3 kali, atau **terus sampai pesanan dibuka** (berbunyi tiap 12 detik, paling lama 10 menit).
+- Pilihan ini berlaku di semua HP kasir.
+- Agar nyaring: besarkan **volume media** HP, matikan mode senyap, dan biarkan Kesh tetap terbuka (boleh di latar belakang).
+
+**Notifikasi untuk pembeli.** Halaman toko memantau pesanan yang masih berjalan. Saat pesanan **disiapkan**, **diantar/siap diambil**, **selesai**, atau pembayaran **diterima**, HP pembeli berbunyi dan muncul pemberitahuan.
+- Pembeli menekan **Nyalakan** di halaman *Pesanan saya* agar notifikasi juga muncul di bilah HP.
+- Notifikasi bekerja selama halaman toko masih terbuka di browser (boleh di latar belakang).
+- Angka kecil di tombol **Pesanan saya** hanya menghitung pesanan yang masih berjalan, dan hilang setelah pesanan selesai.
 
 **Alur pesanan**
 

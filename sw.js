@@ -5,7 +5,7 @@
    • Update berversi       → naikkan VERSION (pakai scripts/bump_version.py)
    Letakkan file ini di ROOT aplikasi (satu folder dengan index.html).
    ========================================================================== */
-const VERSION = 'kesh-v1.10.0';            // ← NAIKKAN setiap kali file frontend berubah
+const VERSION = 'kesh-v1.11.0';            // ← NAIKKAN setiap kali file frontend berubah
 const SPA = true;                        // true = 1 halaman (routing #), false = banyak halaman .html
 const OFFLINE_PAGE = 'offline.html';     // cadangan bila halaman belum pernah di-cache
 
@@ -15,15 +15,17 @@ const SHELL = [
   'index.html',
   'manifest.webmanifest',
   'offline.html',
-  'pwa.js?v=1.10.0',
-  'css/style.css?v=1.10.0',
-  'js/config.js?v=1.10.0',
-  'js/core.js?v=1.10.0',
-  'js/printer.js?v=1.10.0',
-  'js/kasir.js?v=1.10.0',
-  'js/owner.js?v=1.10.0',
-  'js/pesanan.js?v=1.10.0',
-  'js/app.js?v=1.10.0',
+  'pwa.js?v=1.11.0',
+  'css/style.css?v=1.11.0',
+  'js/config.js?v=1.11.0',
+  'js/core.js?v=1.11.0',
+  'js/printer.js?v=1.11.0',
+  'js/kasir.js?v=1.11.0',
+  'js/owner.js?v=1.11.0',
+  'js/nada.js?v=1.11.0',
+  'js/pesanan.js?v=1.11.0',
+  'vendor/qrcode.min.js?v=1.11.0',
+  'js/app.js?v=1.11.0',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/maskable-512.png',
@@ -113,3 +115,14 @@ async function handleNavigate(req, url) {
   }).catch(async () => hit || (await c.match(OFFLINE_PAGE)) || Response.error());
   return hit || net;
 }
+
+// Ketuk notifikasi pesanan baru → buka Kesh di halaman Pesanan
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const app = all.find((c) => c.url.indexOf('toko.html') < 0);
+    if (app) { await app.focus(); try { app.navigate(new URL('./#/pesanan', self.registration.scope).href); } catch (err) { /* abaikan */ } return; }
+    await self.clients.openWindow(new URL('./#/pesanan', self.registration.scope).href);
+  })());
+});

@@ -226,6 +226,8 @@ const TOKO_F = [
   { k: 'Online_Antar', label: 'Pengantaran', type: 'yn', on: 'Bisa diantar (ongkir dari toko)', def: 'Y' },
   { k: 'Area_Antar', label: 'Area antar', hint: 'Contoh: Sangatta Utara & Sangatta Selatan' },
   { k: 'Ongkir_Info', label: 'Info ongkir untuk pembeli', full: true, hint: 'Contoh: Ongkir mulai Rp5.000, dikonfirmasi toko lewat WhatsApp' },
+  { k: 'Gratis_Ongkir_Km', label: 'Gratis ongkir sampai jarak (km)', type: 'number', min: 0, step: '0.5', hint: 'Contoh: 2 → gratis ongkir untuk titik pembeli ≤ 2 km dari toko (garis lurus). Kosong/0 = tidak ada. Butuh lokasi toko di bawah.' },
+  { k: 'Gratis_Ongkir_Min', label: 'Minimal belanja untuk gratis ongkir (Rp)', type: 'number', min: 0, hint: 'Kosong/0 = tanpa minimal belanja.' },
   { k: 'Online_Bayar_Tempat', label: 'Bayar di tempat', type: 'yn', on: 'Bayar di toko / saat diterima', def: 'Y' },
   { k: 'Online_Transfer', label: 'Bayar dulu', type: 'yn', on: 'Transfer bank / QRIS', def: 'Y' },
   { k: 'Rekening', label: 'Rekening tujuan transfer', type: 'textarea', hint: 'Contoh: BRI 0123 4567 8901 a.n. Dani. Boleh lebih dari satu baris.' },
@@ -822,7 +824,7 @@ const Akun = {
         fieldHtml({ k: 'Margin_Min', label: 'Batas margin minimum (%)', type: 'number', min: 0 }, s.Margin_Min) + fieldHtml({ k: 'Email_Ringkasan', label: 'Email ringkasan harian (21.00)', hint: 'Kosongkan = email pemilik Apps Script' }, s.Email_Ringkasan) + '</div>' +
         '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-primary" id="astruk" data-busy=" Menyimpan…">Simpan</button></div>');
       const ln = tokoLink(), titik = s.Maps_Titik || '';
-      html += sec('Toko online', '<div class="tl-link"><div class="grow" style="min-width:0"><div class="label-up">Link untuk pembeli</div><a href="' + esc(ln) + '" target="_blank" rel="noopener" class="tl-url">' + esc(ln) + '</a></div><button class="btn btn-outline btn-sm" id="atlcopy">' + icon('copy', 'ico-sm') + 'Salin</button><button class="btn btn-primary btn-sm" id="atlshare">' + icon('wa', 'ico-sm') + 'Bagikan</button></div>' +
+      html += sec('Toko online', '<div class="tl-link"><div class="grow" style="min-width:0"><div class="label-up">Link untuk pembeli</div><a href="' + esc(ln) + '" target="_blank" rel="noopener" class="tl-url">' + esc(ln) + '</a></div><button class="btn btn-outline btn-sm" id="atlcopy">' + icon('copy', 'ico-sm') + 'Salin</button><button class="btn btn-outline btn-sm" id="atlqr">' + icon('qr', 'ico-sm') + 'QR code</button><button class="btn btn-primary btn-sm" id="atlshare">' + icon('wa', 'ico-sm') + 'Bagikan</button></div>' +
         '<div class="grid2" style="margin-top:14px">' + TOKO_F.map((f) => fieldHtml(f, s[f.k])).join('') + '</div>' +
         (titik || s.Maps_Lokasi ? '<div class="map-prev"><iframe title="Peta lokasi toko" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=' + encodeURIComponent(titik || s.Maps_Lokasi) + '&z=16&output=embed"></iframe>' + (s.Maps_Lokasi && !titik ? '<div class="hint" style="padding:6px 10px">Titik koordinat belum terbaca dari link — peta memakai teks alamat. Coba tempel koordinat (mis. 0.5021, 117.5512).</div>' : '') + '</div>' : '') +
         '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-primary" id="atoko" data-busy=" Menyimpan…">Simpan toko online</button></div>');
@@ -863,6 +865,7 @@ const Akun = {
     on('atoko', (e) => this.saveSettings(e.currentTarget, TOKO_F));
     on('atlcopy', async () => { try { await navigator.clipboard.writeText(tokoLink()); } catch (err) { /* abaikan */ } toast('Link toko disalin'); });
     on('atlshare', () => PO.shareLink());
+    on('atlqr', () => TokoQR.open());
     $$('#abody [data-foto]').forEach((inp) => inp.onchange = async () => {
       const f = inp.files[0]; inp.value = ''; if (!f) return;
       const id = inp.dataset.foto, pv = $('#' + id + '_pv');

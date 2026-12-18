@@ -557,3 +557,27 @@ input[type=range] { width: 100%; accent-color: var(--maroon); }
 /* ---------- v1.7.0: tombol sedang menyimpan = abu-abu & tidak bisa ditekan ---------- */
 .btn.is-busy, .btn.is-busy:hover, .btn.is-busy:active { background: #A89C93 !important; border-color: #A89C93 !important; color: #fff !important; opacity: 1 !important; cursor: progress; pointer-events: none; box-shadow: none !important; transform: none !important; }
 .btn.is-busy .spin { border-color: rgba(255, 255, 255, .45); border-top-color: #fff; }
+
+/* ===================== v1.11 ===================== */
+/* tombol bawah jendela di HP: tidak lagi berdesakan / terpotong */
+@media (max-width: 600px) {
+  .modal-foot:has(> :nth-child(3)) { flex-wrap: wrap; gap: 8px; }
+  .modal-foot:has(> :nth-child(3)) .btn { flex: 1 1 calc(50% - 4px); min-width: 0; white-space: nowrap; padding-left: 10px; padding-right: 10px; }
+  .modal-foot:has(> :nth-child(3)) .btn.grow { flex-basis: 100%; order: 8; min-height: 52px; font-size: 16px; }
+  .modal.po-detail .modal-foot #dbatal { order: 9; flex-basis: 100%; min-height: 40px; }
+}
+/* foto kecil donat di rincian pesanan */
+.po-dots { display: flex; flex-wrap: wrap; gap: 3px; margin: 6px 0 4px; }
+.po-dot { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; display: inline-block; border: 1.5px solid var(--caramel); background: #fff; flex: none; }
+.po-dot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* nada dering */
+.nada-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-size: 14px; }
+.nada-row .grow { min-width: 160px; }
+.nada-list { display: grid; gap: 8px; }
+.nada-it { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border: 1.5px solid var(--border); border-radius: 12px; cursor: pointer; background: var(--surface); }
+.nada-it.on { border-color: var(--maroon); background: var(--paper); }
+.nada-r { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border-d); flex: none; }
+.nada-it.on .nada-r { border: 6px solid var(--maroon); }
+/* QR toko */
+.qr-prev { display: grid; place-items: center; min-height: 260px; }
+.qr-prev img { width: 100%; max-width: 360px; height: auto; border-radius: 12px; box-shadow: 0 6px 20px rgba(43, 26, 20, .15); }
