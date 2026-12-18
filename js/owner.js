@@ -5,8 +5,8 @@
 
 // Data Owner diubah LANGSUNG di perangkat (tampil seketika), lalu dikirim ke server di latar belakang.
 // Bila server menolak, perubahan dikembalikan seperti semula dan muncul pesan.
-const SHEET_KEY = { Produk: 'produk', Varian_Produk: 'varian', Paket_Box: 'paket', Topping: 'topping', Add_On: 'addon', Kategori: 'kategori', Opsi_Minuman: 'opsi', Bahan_Baku: 'bahan', Biaya_Tambahan: 'biaya', Promo: 'promo', Kemasan: 'kemasan' };
-const SHEET_PREFIX = { Produk: 'PRD', Varian_Produk: 'VAR', Paket_Box: 'BOX', Topping: 'TOP', Add_On: 'ADD', Kategori: 'KAT', Opsi_Minuman: 'OPS', Bahan_Baku: 'BHN', Biaya_Tambahan: 'BYA', Promo: 'PRM', Kemasan: 'KMS' };
+const SHEET_KEY = { Produk: 'produk', Varian_Produk: 'varian', Paket_Box: 'paket', Topping: 'topping', Add_On: 'addon', Kategori: 'kategori', Opsi_Minuman: 'opsi', Bahan_Baku: 'bahan', Biaya_Tambahan: 'biaya', Biaya_Tetap: 'biayaTetap', Promo: 'promo', Kemasan: 'kemasan' };
+const SHEET_PREFIX = { Produk: 'PRD', Varian_Produk: 'VAR', Paket_Box: 'BOX', Topping: 'TOP', Add_On: 'ADD', Kategori: 'KAT', Opsi_Minuman: 'OPS', Bahan_Baku: 'BHN', Biaya_Tambahan: 'BYA', Biaya_Tetap: 'BTP', Promo: 'PRM', Kemasan: 'KMS' };
 const O = {
   inflight: 0, _t: null, _m: null,
   list(k) { return (App.owner && App.owner[k]) || []; },
@@ -66,8 +66,16 @@ const HPP = {
   },
   raw(tipe, id, manual) { const rows = this.rows(tipe, id); if (!rows.length) return num(manual); return this.calc(tipe, rows, this.hasil(tipe, id), this.isianPer(tipe, id)).per; },
   extra(katId) { return O.list('biaya').filter((b) => String(b.Status) !== 'Nonaktif').reduce((s, b) => { const t = b.Berlaku_Untuk || 'Semua'; return s + (t === 'Semua' || t === katId ? num(b.Nominal_per_Unit) : 0); }, 0); },
-  produk(p) { return this.raw('Produk', p.ID, p.HPP_Manual) + this.extra(p.ID_Kategori); },
-  varian(v) { const p = O.list('produk').find((x) => x.ID === v.ID_Produk) || {}; return this.raw('Varian', v.ID, v.HPP_Manual) + this.extra(p.ID_Kategori); },
+  // Biaya bulanan (gaji, sewa, listrik…) ÷ pcs terjual per bulan → tambahan HPP per pcs (sama dengan server)
+  tetap() {
+    const s = (App.owner && App.owner.pengaturan) || {}, a = (App.owner && App.owner.tetap) || {};
+    const total = O.list('biayaTetap').filter((b) => String(b.Status) !== 'Nonaktif').reduce((t, b) => t + num(b.Nominal_Bulan), 0);
+    const mode = s.Pcs_Bulan_Mode === 'Manual' ? 'Manual' : 'Otomatis', auto = num(a.auto), manual = num(s.Pcs_Bulan);
+    const pcs = mode === 'Manual' ? manual : (auto > 0 ? auto : manual);
+    return { total, pcs, per: total > 0 && pcs > 0 ? total / pcs : 0, mode, auto, manual, hari: num(a.hari), terjual: num(a.terjual) };
+  },
+  produk(p) { return this.raw('Produk', p.ID, p.HPP_Manual) + this.extra(p.ID_Kategori) + this.tetap().per; },
+  varian(v) { const p = O.list('produk').find((x) => x.ID === v.ID_Produk) || {}; return this.raw('Varian', v.ID, v.HPP_Manual) + this.extra(p.ID_Kategori) + this.tetap().per; },
   topping(t) { return this.raw('Topping', t.ID, t.Biaya_Manual); },
   addon(a) { return this.raw('AddOn', a.ID, a.HPP_Manual); },
   // HPP manual di Kelola Menu = biaya bahan per unit dari resep (sama seperti yang ditulis server)
@@ -221,7 +229,7 @@ const TOKO_F = [
   { k: 'Online_Bayar_Tempat', label: 'Bayar di tempat', type: 'yn', on: 'Bayar di toko / saat diterima', def: 'Y' },
   { k: 'Online_Transfer', label: 'Bayar dulu', type: 'yn', on: 'Transfer bank / QRIS', def: 'Y' },
   { k: 'Rekening', label: 'Rekening tujuan transfer', type: 'textarea', hint: 'Contoh: BRI 0123 4567 8901 a.n. Dani. Boleh lebih dari satu baris.' },
-  { k: 'QRIS_URL', label: 'Gambar QRIS', type: 'foto', hint: 'Foto/tangkapan layar QRIS toko — tampil besar di halaman bayar.' },
+  { k: 'QRIS_URL', label: 'Gambar QRIS', type: 'foto', hint: 'Foto/tangkapan layar QRIS toko — tampil besar di halaman bayar. Langsung tersimpan setelah dipilih.' },
   { k: 'Maps_Lokasi', label: 'Lokasi toko di Google Maps', full: true, hint: 'Buka Google Maps → tekan lama titik toko → Bagikan → Salin link, lalu tempel di sini. Bisa juga koordinat, mis. 0.5021, 117.5512.' },
   { k: 'Online_Info', label: 'Pengumuman di halaman toko (opsional)', type: 'textarea', full: true, hint: 'Contoh: Pesanan untuk besok pagi paling lambat jam 20.00.' }
 ];
@@ -280,6 +288,10 @@ const DEF = {
   Biaya_Tambahan: [
     { k: 'Nama', label: 'Nama biaya', req: true, hint: 'Contoh: gas & listrik, plastik, tenaga' }, { k: 'Nominal_per_Unit', label: 'Biaya per unit produk (Rp)', type: 'number', min: 0, req: true },
     { k: 'Berlaku_Untuk', label: 'Berlaku untuk', type: 'select', options: () => [['Semua', 'Semua produk']].concat(O.list('kategori').map((k) => [k.ID, 'Kategori ' + k.Nama])) }, STATUS_F
+  ],
+  Biaya_Tetap: [
+    { k: 'Nama', label: 'Nama biaya', req: true, hint: 'Contoh: gaji karyawan, sewa tempat, listrik, internet' },
+    { k: 'Nominal_Bulan', label: 'Nominal per bulan (Rp)', type: 'number', min: 0, req: true, hint: 'Contoh: gaji 2 karyawan @ Rp1.500.000 → isi 3000000' }, STATUS_F
   ],
   Promo: [
     { k: 'Nama', label: 'Nama promo', req: true, full: true },
@@ -340,7 +352,7 @@ const MenuPage = {
 const HppPage = {
   tab: 'resep', filter: 'Produk', sel: null, bgrp: 'Utama',
   template() {
-    return '<div class="page-head"><h2>Kalkulator HPP</h2></div><div class="tabs" id="htabs"><button data-t="resep" class="on">Resep</button><button data-t="bahan">Bahan Baku</button><button data-t="kemasan">Kemasan</button><button data-t="biaya">Biaya Tambahan</button></div><div id="hbody"></div>';
+    return '<div class="page-head"><h2>Kalkulator HPP</h2></div><div class="tabs" id="htabs"><button data-t="resep" class="on">Resep</button><button data-t="bahan">Bahan Baku</button><button data-t="kemasan">Kemasan</button><button data-t="biaya">Biaya</button></div><div id="hbody"></div>';
   },
   init(el) {
     $$('#htabs [data-t]', el).forEach((b) => b.onclick = () => { this.tab = b.dataset.t; $$('#htabs button', el).forEach((x) => x.classList.toggle('on', x === b)); this.render(); });
@@ -387,7 +399,7 @@ const HppPage = {
         .concat(O.list('varian').filter((v) => HPP.kemUses(v.ID_Kemasan, k.ID) && v.Status !== 'Nonaktif').map((v) => v.Nama_Varian));
       return rp(k.Harga_Beli) + ' / ' + num(k.Isi_per_Pak) + ' pcs → ' + rp(HPP.kemUnit(k.ID)) + '/pcs · ' + (pakai.length ? 'dipakai: ' + pakai.join(', ') : 'belum dipakai');
     });
-    if (this.tab === 'biaya') return this.renderMaster('Biaya_Tambahan', 'biaya', (b) => rp(b.Nominal_per_Unit) + ' per unit · ' + (b.Berlaku_Untuk === 'Semua' || !b.Berlaku_Untuk ? 'semua produk' : 'kategori ' + ((O.list('kategori').find((k) => k.ID === b.Berlaku_Untuk) || {}).Nama || '?')));
+    if (this.tab === 'biaya') { this.renderMaster('Biaya_Tambahan', 'biaya', (b) => rp(b.Nominal_per_Unit) + ' per unit · ' + (b.Berlaku_Untuk === 'Semua' || !b.Berlaku_Untuk ? 'semua produk' : 'kategori ' + ((O.list('kategori').find((k) => k.ID === b.Berlaku_Untuk) || {}).Nama || '?'))); return this.renderTetap(); }
     const items = this.items();
     if (!this.sel || !items.find((i) => i.id === this.sel.id && i.tipe === this.sel.tipe)) this.sel = null;
     body.innerHTML = '<div class="split' + (this.sel ? ' detail-open' : '') + '" id="hsplit"><div class="split-list"><div class="pills wrap" style="margin-bottom:10px">' + ['Produk', 'Varian', 'Topping', 'Add-On'].map((f) => '<button class="pill' + (f === this.filter ? ' active' : '') + '" data-f="' + f + '">' + f + '</button>').join('') + '</div>' +
@@ -423,13 +435,14 @@ const HppPage = {
     const rowGrp = (r) => (r.ID_Bahan ? HPP.grp(r.ID_Bahan) : r.grp || 'Utama');
     const gSub = (g) => st.rows.filter((r) => rowGrp(r) === g && r.ID_Bahan).reduce((t, r) => t + num(r.Takaran) * (unit[r.ID_Bahan] || 0), 0);
     const extra = ['Produk', 'Varian'].includes(item.tipe) ? HPP.extra(item.kat) : 0;
+    const tetap = ['Produk', 'Varian'].includes(item.tipe) ? HPP.tetap().per : 0;
     const produk = item.tipe === 'Produk' ? O.list('produk').find((p) => p.ID === item.id) : null;
     const manual = item.tipe === 'Produk' ? num(produk.HPP_Manual) : item.tipe === 'Varian' ? num((O.list('varian').find((v) => v.ID === item.id) || {}).HPP_Manual) : item.tipe === 'Topping' ? num((O.list('topping').find((t) => t.ID === item.id) || {}).Biaya_Manual) : num((O.list('addon').find((a) => a.ID === item.id) || {}).HPP_Manual);
     const calc = () => {
       const valid = st.rows.filter((r) => r.ID_Bahan && num(r.Takaran) > 0);
       const k = HPP.calc(item.tipe, valid, st.hasil, st.isianPer);
       const per = valid.length ? k.per : manual;
-      return { total: k.adonan, isian: k.isian, per, hpp: per + extra + (item.kem || 0), pakaiResep: valid.length > 0 };
+      return { total: k.adonan, isian: k.isian, per, hpp: per + extra + tetap + (item.kem || 0), pakaiResep: valid.length > 0 };
     };
     const paint = () => {
       const c = calc(), mg = HPP.margin(item.harga, c.hpp), saran = c.hpp / (1 - Math.min(95, st.target) / 100);
@@ -442,6 +455,7 @@ const HppPage = {
       $('#hres', el).innerHTML = '<div class="res-card"><div class="sumline"><span>Bahan ' + (pb ? 'utama ' : '') + 'per adonan</span><b>' + rp(c.total) + '</b></div><div class="sumline muted"><span>÷ ' + (num(st.hasil) || 1) + ' hasil jadi</span><span>' + rp(c.pakaiResep ? c.total / (Math.max(1, num(st.hasil)) || 1) : 0) + '</span></div>' +
         (pb && c.isian ? '<div class="sumline"><span>Topping / isian per biji</span><span>' + rp(c.isian) + '</span></div>' : '') +
         (extra ? '<div class="sumline"><span>Biaya tambahan / unit</span><span>' + rp(extra) + '</span></div>' : '') +
+        (tetap ? '<div class="sumline"><span>Gaji, sewa &amp; biaya bulanan / unit</span><span>' + rp(tetap) + '</span></div>' : '') +
         (item.kem ? '<div class="sumline"><span>Kemasan' + (item.kemNama ? ' (' + esc(item.kemNama) + ')' : '') + '</span><span>' + rp(item.kem) + '</span></div>' : '') +
         (!c.pakaiResep ? '<div class="hint" style="margin-top:6px">Resep kosong — memakai HPP manual ' + rp(manual) + '.</div>' : '') +
         '<div style="border-top:1px dashed var(--border-d);margin-top:8px;padding-top:8px;text-align:center"><div class="label-up">HPP per ' + esc(item.unit) + '</div><div class="big num">' + rp(c.hpp) + '</div></div></div>';
@@ -551,6 +565,37 @@ const HppPage = {
     };
     $('#cpok', m).onclick = () => { if (!pick) return; const mode = ($('input[name="cpm"]:checked', m) || {}).value || 'semua'; const h = $('#cph', m).checked; m.close(); apply(pick, mode, h); };
     paint();
+  },
+  // Biaya bulanan: gaji, sewa, listrik… → dibagi otomatis ke HPP setiap pcs
+  renderTetap() {
+    const body = $('#hbody'), t = HPP.tetap();
+    const rows = O.list('biayaTetap').slice().sort((a, b) => (String(a.Status) === 'Nonaktif') - (String(b.Status) === 'Nonaktif') || num(b.Nominal_Bulan) - num(a.Nominal_Bulan));
+    const autoTxt = t.auto > 0 ? 'Rata-rata penjualan: <b>' + num(t.auto).toLocaleString('id-ID') + ' pcs/bulan</b> <span class="muted">(dari ' + t.hari + ' hari terakhir)</span>'
+      : 'Belum cukup data penjualan' + (t.hari ? ' (baru ' + t.hari + ' hari)' : '') + '. Otomatis aktif setelah 7 hari penjualan' + (t.manual ? ' — sementara memakai angka manual.' : '; isi perkiraan manual dulu.');
+    body.insertAdjacentHTML('afterbegin', '<div class="card card-pad tetap-card" style="margin-bottom:18px">' +
+      '<div class="row" style="margin-bottom:4px"><h3 class="grow" style="font-size:20px">Biaya bulanan</h3><button class="btn btn-primary btn-sm" id="btnew">' + icon('plus', 'ico-sm') + 'Tambah</button></div>' +
+      '<p class="muted small" style="margin:0 0 12px">Gaji karyawan, sewa tempat, listrik, internet… Cukup isi nominal per bulan — aplikasi membaginya otomatis ke HPP setiap pcs yang terjual (donat dalam box dihitung per biji).</p>' +
+      '<div class="list">' + (rows.length ? rows.map((r) => { const off = String(r.Status) === 'Nonaktif'; return '<button class="li li-btn' + (off ? ' is-off' : '') + '" data-bt="' + esc(r.ID) + '"><span class="grow"><span class="t">' + esc(r.Nama) + '</span><span class="s">' + rp(r.Nominal_Bulan) + ' / bulan</span></span>' + (off ? '<span class="badge b-muted">Nonaktif</span>' : '') + icon('chevron') + '</button>'; }).join('')
+        : '<div class="empty">Belum ada biaya bulanan.<br><span class="small">Contoh: Gaji karyawan Rp3.000.000, Sewa tempat Rp1.500.000.</span></div>') + '</div>' +
+      '<div class="res-card" style="margin-top:12px"><div class="sumline"><span>Total biaya per bulan</span><b>' + rp(t.total) + '</b></div>' +
+        '<div class="flabel" style="margin-top:10px">Dibagi ke jumlah pcs terjual per bulan</div>' +
+        '<div class="pills wrap" style="margin:6px 0 8px"><button class="pill' + (t.mode === 'Otomatis' ? ' active' : '') + '" data-pm="Otomatis">Otomatis</button><button class="pill' + (t.mode === 'Manual' ? ' active' : '') + '" data-pm="Manual">Isi sendiri</button></div>' +
+        (t.mode === 'Otomatis' ? '<div class="small">' + autoTxt + '</div>' : '') +
+        (t.mode === 'Manual' || !(t.auto > 0) ? '<div class="row" style="gap:8px;margin-top:8px"><input class="input" id="pcsb" type="number" min="1" inputmode="numeric" placeholder="Contoh: 3000" value="' + (t.manual || '') + '" style="max-width:170px" aria-label="Perkiraan pcs terjual per bulan"><span class="small muted grow">pcs / bulan</span><button class="btn btn-outline btn-sm" id="pcss" data-busy=" Menyimpan…">Simpan</button></div>' : '') +
+        '<div style="border-top:1px dashed var(--border-d);margin-top:10px;padding-top:10px;text-align:center"><div class="label-up">Tambahan HPP per pcs</div><div class="big num">' + rp(t.per) + '</div>' +
+        (t.total && !t.pcs ? '<div class="hint">Isi jumlah pcs per bulan agar biaya bulanan masuk ke HPP.</div>' : t.per ? '<div class="hint">' + rp(t.total) + ' ÷ ' + num(t.pcs).toLocaleString('id-ID') + ' pcs. Sudah masuk ke HPP semua produk, laporan laba, dan kalkulator.</div>' : '') + '</div></div></div>' +
+      '<h3 style="font-size:20px;margin:0 0 4px">Biaya per unit</h3>');
+    $('#btnew').onclick = () => formModal({ title: 'Tambah biaya bulanan', sheet: 'Biaya_Tetap', fields: DEF.Biaya_Tetap.filter((f) => f.k !== 'Status'), onSaved: () => this.render() });
+    $$('#hbody [data-bt]').forEach((b) => b.onclick = () => editWithToggle({ title: 'Ubah biaya bulanan', sheet: 'Biaya_Tetap', row: rows.find((r) => r.ID === b.dataset.bt), fields: DEF.Biaya_Tetap, after: () => this.render() }));
+    const savePcs = (data, btnId) => {
+      if (navigator.onLine === false) return toast('Menyimpan butuh internet.', 'warn');
+      const snap = Object.assign({}, App.owner.pengaturan);
+      Object.assign(App.owner.pengaturan, data); O.touch(); this.render();
+      const run = () => O.send('simpanPengaturan', data, () => { App.owner.pengaturan = snap; }, 'Tersimpan ✓');
+      return btnId ? Saving.run(btnId, ' Menyimpan…', run) : run();
+    };
+    $$('#hbody [data-pm]').forEach((b) => b.onclick = () => { if (b.dataset.pm !== t.mode) savePcs({ Pcs_Bulan_Mode: b.dataset.pm }); });
+    const ps = $('#pcss'); if (ps) ps.onclick = () => { const v = Math.round(num($('#pcsb').value)); if (!(v > 0)) return toast('Isi jumlah pcs per bulan (angka).', 'warn'); savePcs({ Pcs_Bulan: v }, 'pcss'); };
   },
   renderMaster(sheet, key, sub) {
     const isB = sheet === 'Bahan_Baku', inG = (r) => (r.Kelompok === 'Topping' ? 'Topping' : 'Utama') === this.bgrp;
@@ -822,10 +867,10 @@ const Akun = {
       const f = inp.files[0]; inp.value = ''; if (!f) return;
       const id = inp.dataset.foto, pv = $('#' + id + '_pv');
       pv.innerHTML = '<span class="spin" style="color:var(--maroon)"></span>';
-      try { const url = await uploadFoto(f, 900, 0.92); $('#' + id).value = url; pv.innerHTML = '<img src="' + esc(url) + '" style="width:100%;height:100%;object-fit:contain">'; toast('Gambar terunggah — tekan Simpan'); }
+      try { const url = await uploadFoto(f, 900, 0.92); $('#' + id).value = url; pv.innerHTML = '<img src="' + esc(url) + '" style="width:100%;height:100%;object-fit:contain">'; await this.saveFoto(id, url); }
       catch (err) { pv.innerHTML = icon('image'); toast(err.message, 'error'); }
     });
-    $$('#abody [data-fotodel]').forEach((b) => b.onclick = () => { const id = b.dataset.fotodel; $('#' + id).value = ''; $('#' + id + '_pv').innerHTML = icon('image'); b.remove(); });
+    $$('#abody [data-fotodel]').forEach((b) => b.onclick = async () => { const id = b.dataset.fotodel; $('#' + id).value = ''; $('#' + id + '_pv').innerHTML = icon('image'); b.remove(); await this.saveFoto(id, ''); });
     const lf = $('#alogof'); if (lf) lf.onchange = () => { const f = lf.files[0]; lf.value = ''; if (f) this.logo(f); };
     on('alogodel', async (e) => { if (!(await Modal.confirm('Hapus logo?', 'Struk dan aplikasi akan memakai inisial nama usaha.', { ok: 'Hapus', danger: true }))) return; const r = await api('uploadLogo', { logo: '', logoStruk: '', hapus: true }); if (!r.success) return toast(r.message, 'error'); await refreshMenu(true); toast('Logo dihapus'); this.render(); });
     on('aunew', () => this.user({}));
@@ -833,8 +878,16 @@ const Akun = {
     $$('[data-d]').forEach((b) => b.onclick = async () => { const d = App.owner.perangkat.find((x) => x.Kode === b.dataset.d); const v = await Modal.prompt('Nama perangkat', 'Nama untuk perangkat ' + d.Kode, { value: d.Nama }); if (!v) return; const lama = d.Nama; d.Nama = v; O.touch(); O.send('namaiPerangkat', { kode: d.Kode, nama: v }, () => { d.Nama = lama; }, 'Nama perangkat disimpan ✓'); });
     on('alog', async (e) => busy(e.currentTarget, async () => { const r = await api('log', {}); if (!r.success) return toast(r.message, 'error'); Modal.open({ title: 'Log aktivitas', cls: 'wide', body: '<div class="tbl-wrap"><table class="tbl"><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Detail</th></tr>' + r.data.map((l) => '<tr><td>' + fmtTgl(l.Waktu) + ' ' + fmtJam(l.Waktu) + '</td><td>' + esc(l.Username) + '</td><td>' + esc(l.Aksi) + '</td><td>' + esc(l.Detail) + '</td></tr>').join('') + '</table></div>' }); }));
   },
+  // Gambar (mis. QRIS) langsung tersimpan begitu selesai diunggah → toko online ikut berganti tanpa perlu tekan Simpan
+  async saveFoto(id, url) {
+    const k = id.replace(/^f_/, ''), f = TOKO_F.find((x) => x.k === k), nama = f ? f.label : 'Gambar';
+    const r = await api('simpanPengaturan', { [k]: url });
+    if (!r.success) return toast(nama + ' belum tersimpan: ' + (r.message || 'coba lagi'), 'error', 4500);
+    App.owner.pengaturan[k] = url; if (App.menu && App.menu.pengaturan) App.menu.pengaturan[k] = url; O.touch(); O.refreshSoon();
+    toast(url ? nama + ' tersimpan ✓ — langsung tampil di toko online' : nama + ' dihapus ✓', 'ok', 2600);
+  },
   saveSettings(btn, keys) {
-    const root = btn.closest('.card'), fields = keys.map((k) => (typeof k === 'object' ? k : { k, label: k.replace(/_/g, ' '), req: k === 'Nama_Usaha', type: k === 'Margin_Min' ? 'number' : k === 'Lebar_Kertas' ? 'select' : 'text' }));
+    const root = btn.closest('.card'), fields = keys.map((k) => (typeof k === 'object' ? k : { k, label: k.replace(/_/g, ' '), req: k === 'Nama_Usaha', type: k === 'Margin_Min' ? 'number' : k === 'Lebar_Kertas' ? 'select' : 'text' })).filter((f) => f.type !== 'foto');   // gambar disimpan sendiri saat diunggah
     const data = readForm(root, fields);
     if (!validate(root, fields, data)) return;
     if (navigator.onLine === false) return toast('Menyimpan pengaturan butuh internet.', 'warn');

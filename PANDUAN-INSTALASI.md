@@ -94,7 +94,7 @@ Pembeli membuka **`https://USERNAME.github.io/NAMA-REPO/toko.html`**. Link ini a
 
 1. **Jam buka.** Isi jam buka toko.
 2. **Pengantaran.** Nyalakan bila toko melayani antar, lalu isi area antar dan info ongkir.
-3. **Cara bayar.** Pilih yang diterima: bayar di tempat, transfer/QRIS, atau keduanya. Untuk transfer, isi nomor rekening dan unggah gambar QRIS.
+3. **Cara bayar.** Pilih yang diterima: bayar di tempat, transfer/QRIS, atau keduanya. Untuk transfer, isi nomor rekening dan unggah gambar QRIS. Gambar QRIS langsung tersimpan begitu selesai diunggah (muncul pesan *Gambar QRIS tersimpan ✓*). Pembeli yang halamannya sedang terbuka melihat QRIS baru paling lambat 1 menit kemudian, atau saat mereka membuka halaman isi data.
 4. **Lokasi toko di Google Maps:**
    1. Buka Google Maps.
    2. Tekan lama titik toko.
@@ -116,6 +116,20 @@ Pembeli membuka **`https://USERNAME.github.io/NAMA-REPO/toko.html`**. Link ini a
 Tekan **Nyalakan** di halaman Pesanan agar HP kasir menampilkan notifikasi. Aplikasi Kesh perlu tetap terbuka (boleh di latar belakang) agar notifikasi muncul.
 
 **Atas nama pembeli:** setiap transaksi di kasir punya kolom **Atas nama**. Bila dikosongkan, Kesh otomatis menulis **Pembeli 1, Pembeli 2, …** sesuai urutan pembeli hari itu. Nama ini tercetak di struk dan Catatan Dapur.
+
+## Biaya bulanan (gaji, sewa, listrik) di HPP
+
+Buka **HPP → Biaya → Biaya bulanan**.
+
+1. Tekan **Tambah**, lalu isi nama biaya dan nominal per bulan. Contoh: *Gaji karyawan Rp3.000.000*, *Sewa tempat Rp1.500.000*.
+2. Pilih cara membagi:
+   - **Otomatis.** Kesh memakai rata-rata pcs terjual 30 hari terakhir. Angka ini diperbarui sekali sehari dan baru aktif setelah ada 7 hari penjualan.
+   - **Isi sendiri.** Isi perkiraan pcs terjual per bulan, lalu tekan **Simpan**.
+3. Kesh menghitung **tambahan HPP per pcs** = total biaya bulanan ÷ pcs per bulan. Contoh: Rp4.500.000 ÷ 3.000 pcs = Rp1.500 per pcs.
+
+Tambahan ini otomatis masuk ke HPP semua produk dan varian, Kalkulator HPP, dan laba di Laporan untuk transaksi berikutnya. Donat di dalam box dihitung per biji, jadi box isi 6 mendapat 6 × Rp1.500. Transaksi lama tidak berubah.
+
+Selama penjualan belum 7 hari, mode **Otomatis** memakai angka yang diisi sendiri.
 
 ## Cara memperbarui
 

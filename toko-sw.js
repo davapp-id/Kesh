@@ -7,7 +7,7 @@
    • Server GAS    : TIDAK pernah disimpan (menu, pesanan, status selalu langsung dari server)
    ========================================================================= */
 'use strict';
-const VERSION = 'toko-2';
+const VERSION = 'toko-3';
 const STATIC = VERSION + '-static', IMG = 'toko-img', FONT = 'toko-font', PAGE = 'toko-page';
 const IMG_MAX = 150;
 

@@ -337,6 +337,7 @@ const TBox = {
     const st = () => this.get(p.ID);
     $$('[data-k]', root).forEach((b) => b.onclick = () => {
       const s = st(); s.paket = b.dataset.k; const n = this.isi(p.ID);
+      warmTops(root);
       while (s.seq.length > n) { const id = s.seq.pop(); s.top[id] = Math.max(0, (s.top[id] || 0) - 1); }
       this.refresh(root, p); this.extra(root, p);
     });
@@ -368,7 +369,7 @@ const TBox = {
     const cnt = $('[data-r="count"]', root); cnt.textContent = n ? f + ' / ' + n + ' dipilih' + (full ? ' ✓' : '') : 'Pilih ukuran box'; cnt.classList.toggle('ok', full);
     $('[data-r="hint"]', root).textContent = !n ? 'lalu ketuk foto donat' : s.one ? 'Ketuk 1 rasa untuk semua' : f < n ? 'tambah ' + (n - f) + ' lagi' : 'Sudah pas!';
     const tray = $('[data-r="tray"]', root); tray.hidden = !n; tray.style.setProperty('--n', Math.max(n, 6));
-    if (n) tray.innerHTML = Array.from({ length: n }, (_, i) => { const id = s.seq[i]; return id ? '<button type="button" class="slot on" data-slot="' + i + '" title="Ketuk untuk keluarkan">' + slotImg(id) + '</button>' : '<span class="slot"></span>'; }).join('');
+    if (n) paintTray(tray, n, s.seq);
     const one = $('[data-r="one"]', root); one.hidden = !n; one.textContent = s.one ? 'Batal pilih satu rasa' : 'Satu rasa untuk semua';
     $('[data-r="reset"]', root).textContent = s.edit ? 'Batal ubah' : 'Ulangi';
     const add = $('[data-r="add"]', root);
@@ -426,11 +427,26 @@ const TBox = {
     $('[data-pop="lanjut"]', ov).onclick = () => { Sheet.close(); setTimeout(() => openCart(), 260); };
   }
 };
-// foto kecil bulat untuk baris donat terpilih
+// foto kecil bulat untuk baris donat terpilih.
+// Memakai foto yang SAMA dengan kartu donat di bawahnya (sudah diunduh) → muncul seketika tanpa unduhan baru.
+function thumbSrc(t) {
+  const g = document.querySelector('.fill[data-c="' + CSS.escape(t.ID) + '"] img');
+  if (g && g.currentSrc) return g.currentSrc;
+  return LH.test(t.Foto_URL) ? lhW(t.Foto_URL, 300) : t.Foto_URL;
+}
 function slotImg(id) {
   const t = S.toppings().find((x) => x.ID === id) || {};
-  return t.Foto_URL ? '<img src="' + esc(LH.test(t.Foto_URL) ? lhW(t.Foto_URL, 120) : t.Foto_URL) + '" alt="' + esc(t.Nama || '') + '" decoding="async">' : '<i style="background:' + esc(t.Warna || '#C8924A') + '"></i>';
+  const bg = esc(t.Warna || '#E9D9BD');                       // warna topping tampil dulu selama foto dimuat
+  return t.Foto_URL ? '<img src="' + esc(thumbSrc(t)) + '" alt="' + esc(t.Nama || '') + '" style="background:' + bg + '">' : '<i style="background:' + esc(t.Warna || '#C8924A') + '"></i>';
 }
+// Baris donat terpilih: hanya slot yang berubah yang digambar ulang (foto lama tidak dimuat ulang)
+function paintTray(tray, n, seq) {
+  const html = (id, i) => id ? '<button type="button" class="slot on" data-slot="' + i + '" data-id="' + esc(id) + '" title="Ketuk untuk keluarkan">' + slotImg(id) + '</button>' : '<span class="slot" data-id=""></span>';
+  if (tray.children.length !== n) { tray.innerHTML = Array.from({ length: n }, (_, i) => html(seq[i] || '', i)).join(''); return; }
+  for (let i = 0; i < n; i++) { const id = seq[i] || '', k = tray.children[i]; if ((k.dataset.id || '') !== id) k.outerHTML = html(id, i); }
+}
+// Setelah ukuran box dipilih: semua foto rasa di kotak itu langsung diunduh (tidak menunggu digulir)
+function warmTops(root) { $$('.tbx-grid img[loading="lazy"]', root).forEach((im) => { im.loading = 'eager'; }); }
 function setCatsH() { const c = $('#cats'); if (c) document.documentElement.style.setProperty('--cats', c.offsetHeight + 'px'); }
 window.addEventListener('resize', setCatsH);
 
@@ -458,11 +474,15 @@ function openCart() {
 // ---------------------------------------------------------------- isi data & kirim pesanan
 function rekeningHtml(total, note) {
   const t = S.toko, rek = String(t.Rekening || '').trim();
-  return '<div class="paybox">' + (total ? '<div class="pay-tot"><small>Jumlah yang ditransfer</small><b>' + rp(total) + '</b>' + (note ? '<small>' + note + '</small>' : '') + '</div>' : (note ? '<p class="hint">' + note + '</p>' : '')) +
+  return '<div class="paybox" data-tot="' + (num(total) || 0) + '" data-note="' + esc(note || '') + '">' + (total ? '<div class="pay-tot"><small>Jumlah yang ditransfer</small><b>' + rp(total) + '</b>' + (note ? '<small>' + note + '</small>' : '') + '</div>' : (note ? '<p class="hint">' + note + '</p>' : '')) +
     (rek ? '<div class="rek"><div class="rek-t">' + esc(rek).replace(/\n/g, '<br>') + '</div><button class="btn sm" type="button" data-copy="' + esc((rek.match(/\d[\d\s-]{6,}\d/) || [rek])[0].replace(/[\s-]/g, '')) + '">' + ic('copy', 'ic-s') + 'Salin no. rekening</button></div>' : '') +
     (t.QRIS_URL ? '<div class="qris"><img src="' + esc(bigImg(t.QRIS_URL)) + '" alt="QRIS ' + esc(t.Nama_Usaha) + '"><a class="btn sm" href="' + esc(bigImg(t.QRIS_URL)) + '" target="_blank" rel="noopener" download>Buka / simpan QRIS</a></div>' : '') +
     (!rek && !t.QRIS_URL ? '<p class="hint">Nomor rekening/QRIS akan dikirim toko lewat WhatsApp.</p>' : '') + '</div>';
 }
+// Pengaturan toko (rekening/QRIS) berubah saat halaman terbuka → kotak bayar yang sedang tampil ikut diganti
+function syncPay() { $$('.paybox').forEach((box) => { const host = box.parentNode; box.outerHTML = rekeningHtml(num(box.dataset.tot), box.dataset.note); if (host) bindCopy(host); }); }
+// Ambil ulang menu & pengaturan toko bila data di HP sudah lebih dari 1 menit (ringan: server memakai cache)
+function freshMenu(ms = 60000) { if (S.menu && Date.now() - (S._lastLoad || 0) > ms) { S._lastLoad = Date.now(); loadMenu(); } }
 function bindCopy(root) { $$('[data-copy]', root).forEach((b) => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Nomor rekening disalin', 'ok'); } catch (e) { toast(b.dataset.copy); } }); }
 async function compressImage(file) {
   if (!/^image\//.test(file.type)) throw new Error('Pilih foto/gambar bukti transfer.');
@@ -475,6 +495,7 @@ async function compressImage(file) {
   return c.toDataURL('image/jpeg', 0.78);
 }
 function openCheckout() {
+  freshMenu();
   const t = S.toko, me = S.me;
   const canAntar = t.Online_Antar !== 'N', canTempat = t.Online_Bayar_Tempat !== 'N', canTf = t.Online_Transfer !== 'N';
   const st = { cara: canAntar && me.cara === 'Antar' ? 'Antar' : 'Ambil', bayar: canTempat ? 'Di Tempat' : 'Transfer', bukti: '', sending: false, reqId: uuid() };
@@ -582,6 +603,7 @@ function orderCard(o, ref) {
 }
 let pollT = null;
 function openOrders(focusId) {
+  freshMenu();
   const ov = Sheet.open('<div class="sheet-h"><h2>Pesanan saya</h2><button class="xbtn plain" data-close aria-label="Tutup">' + ic('x') + '</button></div><div class="sheet-b" id="obody"></div>', { cls: 'tall', onClose: () => clearTimeout(pollT) });
   const draw = () => {
     const list = S.orders.map((x) => S.status[x.id]).filter(Boolean);
@@ -638,7 +660,7 @@ async function loadMenu(force) {
     // keranjang: buang item yang sudah tidak dijual
     const before = S.cart.length; S.cart = S.cart.filter((it) => { const p = S.produk(it.produkId); return p && (!it.paketId || S.paketOf(p.ID).some((b) => b.ID === it.paketId)) && (!it.varianId || S.varianOf(p.ID).some((v) => v.ID === it.varianId)); });
     if (S.cart.length !== before) { S.saveCart(); toast('Sebagian isi keranjang sudah tidak tersedia dan dihapus.', 'bad', 4500); }
-    if (changed || force) { if (!Sheet.stack.length) render(); else renderBar(); }
+    if (changed || force) { if (!Sheet.stack.length) render(); else { renderBar(); syncPay(); } }
   } else if (!S.menu) {
     $('#app').innerHTML = '<div class="boot"><div>' + esc(r.message || 'Menu gagal dimuat.') + '</div><button class="btn pri" onclick="location.reload()">Coba lagi</button></div>';
   }
@@ -651,6 +673,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEve
   if (!window.KESH_CONFIG || !window.KESH_CONFIG.GAS_URL || window.KESH_CONFIG.GAS_URL.indexOf('GANTI_') >= 0) { $('#app').innerHTML = '<div class="boot">Alamat server belum diatur.</div>'; return; }
   loadMenu();
   if (location.hash === '#pesanan' && S.orders.length) setTimeout(() => openOrders(), 400);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.menu && Date.now() - (S._lastLoad || 0) > 300000) { S._lastLoad = Date.now(); loadMenu(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.menu && Date.now() - (S._lastLoad || 0) > 60000) { S._lastLoad = Date.now(); loadMenu(); } });
   S._lastLoad = Date.now();
 })();
