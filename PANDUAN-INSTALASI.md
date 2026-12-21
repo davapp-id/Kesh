@@ -163,6 +163,17 @@ Tambahan ini otomatis masuk ke HPP semua produk dan varian, Kalkulator HPP, dan 
 
 Selama penjualan belum 7 hari, mode **Otomatis** memakai angka yang diisi sendiri.
 
+## Format struk & Catatan Dapur
+
+Owner bisa mengatur tampilan struk di **Akun → Format struk → Atur format struk**:
+
+- **Ukuran huruf:** nama toko, info toko, isi struk, dan baris TOTAL (kecil / normal / tinggi / besar).
+- **Bagian yang dicetak:** logo, alamat, WA, kasir, nama pembeli, rincian topping, kembalian, dan lainnya.
+- **Tata letak:** rata kepala, jenis garis pemisah, item 1 atau 2 baris, ukuran logo, teks tambahan di atas/bawah.
+- **Kertas:** jarak kosong di akhir struk, jumlah rangkap (1–3), potong otomatis.
+
+Tab **Catatan dapur** punya pengaturan sendiri. Pratinjau di sebelah kanan (di HP: di atas) berubah langsung. Tekan **Tes cetak** untuk mencoba tanpa menyimpan, lalu **Simpan**. Format berlaku di semua HP kasir. Ukuran **kecil** memakai huruf Font B printer; beberapa printer murah tidak mendukungnya dan mencetak ukuran normal.
+
 ## Aplikasi Android (APK) + notifikasi Firebase
 
 Kesh bisa dipasang sebagai aplikasi Android yang berbunyi saat ada pesanan online walau aplikasi tertutup. Langkah lengkapnya ada di **PANDUAN-APK-FIREBASE.md**.

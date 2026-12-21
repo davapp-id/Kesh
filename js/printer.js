@@ -12,100 +12,198 @@ const PRINTER_SERVICES = [
   '0000fee7-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb'
 ];
 
+// ---------------------------------------------------------------- format struk (diatur Owner di Akun → Format struk)
+// Ukuran: kecil (Font B) · normal · tinggi (2× tinggi) · besar (2× lebar & tinggi)
+const STRUK_DEF = {
+  struk: {
+    logo: true, logoUkuran: 'sedang', ukNama: 'besar', ukInfo: 'normal', ukIsi: 'normal', ukTotal: 'normal',
+    rataKepala: 'c', garis: '-', formatItem: 'dua',
+    tTagline: true, tAlamat: true, tWa: true, tNota: true, tTanggal: true, tKasir: true, tPembeli: true, tOnline: true,
+    tTopping: true, tOpsi: true, tUcapan: true, tBayar: true, tKembali: true, tCatatan: true,
+    teksAtas: '', teksBawah: '', jarak: 3, rangkap: 1, potong: true
+  },
+  dapur: {
+    ukJudul: 'besar', ukPembeli: 'besar', ukItem: 'normal', ukUcapan: 'besar', garis: '-',
+    tJudul: true, tNota: true, tTanggal: true, tPembeli: true, tCara: true, tTopping: true, tOpsi: true, tUcapan: true,
+    jarak: 3, rangkap: 1, potong: true
+  }
+};
+const UKURAN = [['kecil', 'Kecil'], ['normal', 'Normal'], ['tinggi', 'Tinggi'], ['besar', 'Besar']];
+
 // ---------------------------------------------------------------- penyusun baris struk
 const Receipt = {
-  cols() { return String(App.setting('Lebar_Kertas', '58')) === '80' ? 48 : 32; },
-  dots() { return String(App.setting('Lebar_Kertas', '58')) === '80' ? 576 : 384; },
+  lebar80() { return String(App.setting('Lebar_Kertas', '58')) === '80'; },
+  // jumlah huruf per baris untuk ukuran tertentu
+  cols(sz) {
+    const n = this.lebar80() ? 48 : 32;
+    if (sz === 'kecil') return this.lebar80() ? 64 : 42;
+    if (sz === 'besar') return Math.floor(n / 2);
+    return n;
+  },
+  dots() { return this.lebar80() ? 576 : 384; },
+  cfg(over) {
+    let simpan = {}; try { simpan = JSON.parse(App.setting('Struk_Format', '{}')) || {}; } catch (e) { simpan = {}; }
+    const src = over || simpan, out = {};
+    Object.keys(STRUK_DEF).forEach((k) => { out[k] = Object.assign({}, STRUK_DEF[k], (src && src[k]) || {}); });
+    ['struk', 'dapur'].forEach((k) => {
+      const c = out[k];
+      c.jarak = Math.max(0, Math.min(8, parseInt(c.jarak, 10) || 0));
+      c.rangkap = Math.max(1, Math.min(3, parseInt(c.rangkap, 10) || 1));
+    });
+    return out;
+  },
   ascii(s) {
     return String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/×/g, 'x').replace(/[–—]/g, '-')
       .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[•·]/g, '-').replace(/[^\x20-\x7E\n]/g, '');
   },
   wrap(s, w) {
-    const words = this.ascii(s).split(/\s+/), out = []; let cur = '';
-    words.forEach((wd) => {
-      while (wd.length > w) { if (cur) { out.push(cur); cur = ''; } out.push(wd.slice(0, w)); wd = wd.slice(w); }
-      if (!cur) cur = wd; else if ((cur + ' ' + wd).length <= w) cur += ' ' + wd; else { out.push(cur); cur = wd; }
+    const out = [];
+    this.ascii(s).split('\n').forEach((para) => {
+      const words = para.split(/\s+/); let cur = '';
+      words.forEach((wd) => {
+        while (wd.length > w) { if (cur) { out.push(cur); cur = ''; } out.push(wd.slice(0, w)); wd = wd.slice(w); }
+        if (!cur) cur = wd; else if ((cur + ' ' + wd).length <= w) cur += ' ' + wd; else { out.push(cur); cur = wd; }
+      });
+      out.push(cur);
     });
-    if (cur) out.push(cur);
     return out.length ? out : [''];
   },
   lr(l, r, w) { l = this.ascii(l); r = this.ascii(r); const space = w - r.length - 1; if (l.length > space) l = l.slice(0, Math.max(0, space)); return l + ' '.repeat(Math.max(1, w - l.length - r.length)) + r; },
   money(n) { return Math.round(num(n)).toLocaleString('id-ID'); },
-  // Struk pembeli → daftar baris {a: 'c'|'l', t, b(bold), big}
-  struk(trx) {
-    const W = this.cols(), L = [], dash = '-'.repeat(W);
-    const push = (t, o = {}) => L.push(Object.assign({ a: 'l', t }, o));
+  // penyusun baris: L.push({ a: 'c'|'l', t, b(tebal), s(ukuran) })
+  _kit(L) {
+    const self = this;
+    return {
+      teks(t, o = {}) {
+        const sz = o.s || 'normal', ind = (String(t).match(/^ +/) || [''])[0];      // indentasi (mis. rincian topping) dipertahankan
+        self.wrap(String(t).slice(ind.length), self.cols(sz) - ind.length).forEach((x) => L.push(Object.assign({ a: 'l', s: sz, t: ind + x }, o)));
+      },
+      baris(t, o = {}) { L.push(Object.assign({ a: 'l', s: 'normal', t }, o)); },
+      garis(g, sz) {
+        if (g === 'tidak') return;
+        if (g === 'kosong') return L.push({ a: 'l', s: 'normal', t: '' });
+        L.push({ a: 'l', s: sz, t: String(g || '-').repeat(self.cols(sz)) });
+      },
+      lr(l, r, o = {}) { const sz = o.s || 'normal', w = self.cols(sz); L.push(Object.assign({ a: 'l', s: sz, t: self.lr(l, r, w) }, o)); }
+    };
+  },
+  // Struk pembeli
+  struk(trx, over) {
+    const c = this.cfg(over).struk, L = [], K = this._kit(L), isi = c.ukIsi, A = c.rataKepala === 'l' ? 'l' : 'c';
     const nama = App.setting('Nama_Usaha', 'Teras Visena');
-    this.wrap(nama.toUpperCase(), W).forEach((t) => push(t, { a: 'c', b: true, big: W >= 32 && nama.length <= W / 2 }));
-    const tag = App.setting('Tagline', ''); if (tag) this.wrap(tag, W).forEach((t) => push(t, { a: 'c' }));
-    const alamat = App.setting('Alamat', ''); if (alamat) this.wrap(alamat, W).forEach((t) => push(t, { a: 'c' }));
-    const wa = App.setting('No_WA', ''); if (wa) push('WA ' + wa, { a: 'c' });
-    push(dash);
-    push('No   : ' + trx.nota); push('Tgl  : ' + fmtTgl(trx.waktu) + ' ' + fmtJam(trx.waktu)); push('Kasir: ' + (trx.kasirNama || trx.kasir));
-    if (trx.namaPembeli) this.wrap('a.n. : ' + trx.namaPembeli, W).forEach((t) => push(t, { b: true }));
-    if (trx.pesananId) push('Pesanan online ' + trx.pesananId + (trx.cara === 'Antar' ? ' (diantar)' : ''));
-    push(dash);
-    trx.items.forEach((it) => {
+    let ukNama = c.ukNama; if (ukNama === 'besar' && this.ascii(nama).length > this.cols('besar')) ukNama = 'tinggi';
+    K.teks(nama.toUpperCase(), { a: A, b: true, s: ukNama });
+    const info = { a: A, s: c.ukInfo };
+    const tag = App.setting('Tagline', ''); if (tag && c.tTagline) K.teks(tag, info);
+    const alamat = App.setting('Alamat', ''); if (alamat && c.tAlamat) K.teks(alamat, info);
+    const wa = App.setting('No_WA', ''); if (wa && c.tWa) K.teks('WA ' + wa, info);
+    if (String(c.teksAtas || '').trim()) K.teks(c.teksAtas, info);
+    K.garis(c.garis, isi);
+    if (c.tNota) K.teks('No   : ' + trx.nota, { s: isi });
+    if (c.tTanggal) K.teks('Tgl  : ' + fmtTgl(trx.waktu) + ' ' + fmtJam(trx.waktu), { s: isi });
+    if (c.tKasir) K.teks('Kasir: ' + (trx.kasirNama || trx.kasir || ''), { s: isi });
+    if (trx.namaPembeli && c.tPembeli) K.teks('a.n. : ' + trx.namaPembeli, { b: true, s: isi });
+    if (trx.pesananId && c.tOnline) K.teks('Pesanan online ' + trx.pesananId + (trx.cara === 'Antar' ? ' (diantar)' : ''), { s: isi });
+    if (c.tNota || c.tTanggal || c.tKasir || (trx.namaPembeli && c.tPembeli) || (trx.pesananId && c.tOnline)) K.garis(c.garis, isi);
+    const W = this.cols(isi);
+    (trx.items || []).forEach((it) => {
       const title = it.nama + (it.isi ? ' isi ' + it.isi : '') + (it.varianNama ? ' - ' + it.varianNama : '');
-      this.wrap(title, W).forEach((t) => push(t));
-      push(this.lr('  ' + it.qty + ' x ' + this.money(it.harga), this.money(it.subtotal), W));
-      if (it.toppingText) this.wrap('  ' + it.toppingText, W).forEach((t) => push(t));
-      if (it.opsiText) this.wrap('  ' + it.opsiText, W).forEach((t) => push(t));
-      if (it.ucapan) this.wrap('  Ucapan: ' + it.ucapan + ' (' + it.keping + ' kpg)', W).forEach((t) => push(t));
+      if (c.formatItem === 'satu') {
+        const kiri = it.qty + 'x ' + title, kanan = this.money(it.subtotal);
+        if (this.ascii(kiri).length + kanan.length + 1 <= W) K.lr(kiri, kanan, { s: isi });
+        else { const ws = this.wrap(kiri, W), last = ws.pop(); ws.forEach((t) => K.baris(t, { s: isi })); if (last.length + kanan.length + 1 <= W) K.lr(last, kanan, { s: isi }); else { K.baris(last, { s: isi }); K.lr('', kanan, { s: isi }); } }
+      } else {
+        K.teks(title, { s: isi });
+        K.lr('  ' + it.qty + ' x ' + this.money(it.harga), this.money(it.subtotal), { s: isi });
+      }
+      if (it.toppingText && c.tTopping) K.teks('  ' + it.toppingText, { s: isi });
+      if (it.opsiText && c.tOpsi) K.teks('  ' + it.opsiText, { s: isi });
+      if (it.ucapan && c.tUcapan) K.teks('  Ucapan: ' + it.ucapan + ' (' + it.keping + ' kpg)', { s: isi });
     });
-    push(dash);
-    push(this.lr('Subtotal', this.money(trx.subtotal), W));
-    if (num(trx.diskon) > 0) push(this.lr(trx.promoNama || 'Diskon', '-' + this.money(trx.diskon), W));
-    if (num(trx.ongkir) > 0) push(this.lr('Ongkir', this.money(trx.ongkir), W));
-    push(this.lr('TOTAL', this.money(trx.total), W), { b: true });
-    push(this.lr(trx.metode, this.money(trx.metode === 'Tunai' ? trx.diterima : trx.total), W));
-    if (trx.metode === 'Tunai') push(this.lr('Kembali', this.money(trx.kembalian), W));
-    push(dash);
-    this.wrap(App.setting('Catatan_Struk', 'Terima kasih'), W).forEach((t) => push(t, { a: 'c' }));
+    K.garis(c.garis, isi);
+    K.lr('Subtotal', this.money(trx.subtotal), { s: isi });
+    if (num(trx.diskon) > 0) K.lr(trx.promoNama || 'Diskon', '-' + this.money(trx.diskon), { s: isi });
+    if (num(trx.ongkir) > 0) K.lr('Ongkir', this.money(trx.ongkir), { s: isi });
+    K.lr('TOTAL', this.money(trx.total), { b: true, s: c.ukTotal });
+    if (c.tBayar) K.lr(trx.metode || '', this.money(trx.metode === 'Tunai' ? trx.diterima : trx.total), { s: isi });
+    if (trx.metode === 'Tunai' && c.tKembali) K.lr('Kembali', this.money(trx.kembalian), { s: isi });
+    const kaki = c.tCatatan ? App.setting('Catatan_Struk', 'Terima kasih') : '', bawah = String(c.teksBawah || '').trim();
+    if (kaki || bawah) K.garis(c.garis, isi);
+    if (kaki) K.teks(kaki, { a: 'c', s: c.ukInfo });
+    if (bawah) K.teks(bawah, { a: 'c', s: c.ukInfo });
     return L;
   },
-  // Catatan Dapur → isi box, topping, tulisan ucapan (besar)
-  dapur(trx) {
-    const W = this.cols(), L = [], dash = '-'.repeat(W);
-    const push = (t, o = {}) => L.push(Object.assign({ a: 'l', t }, o));
-    push('CATATAN DAPUR', { a: 'c', b: true, big: true });
-    push(trx.nota, { a: 'c' }); push(fmtTgl(trx.waktu) + ' ' + fmtJam(trx.waktu), { a: 'c' });
-    if (trx.namaPembeli) this.wrap(String(trx.namaPembeli).toUpperCase(), Math.floor(W / 2)).forEach((t) => push(t, { a: 'c', b: true, big: true }));
-    if (trx.pesananId || trx.cara) push((trx.cara === 'Antar' ? 'ONLINE - DIANTAR' : 'ONLINE - DIAMBIL'), { a: 'c', b: true });
-    push(dash);
-    trx.items.forEach((it) => {
-      this.wrap(it.qty + 'x ' + it.nama + (it.isi ? ' isi ' + it.isi : '') + (it.varianNama ? ' - ' + it.varianNama : ''), W).forEach((t) => push(t, { b: true }));
-      if (it.toppingText) this.wrap('  ' + it.toppingText, W).forEach((t) => push(t));
-      if (it.opsiText) this.wrap('  ' + it.opsiText, W).forEach((t) => push(t));
-      if (it.ucapan) { push('UCAPAN (' + it.keping + ' keping):', { b: true }); this.wrap(it.ucapan.toUpperCase(), Math.floor(W / 2)).forEach((t) => push(t, { a: 'c', b: true, big: true })); }
-      push('');
+  // Catatan Dapur → isi box, topping, tulisan ucapan
+  dapur(trx, over) {
+    const c = this.cfg(over).dapur, L = [], K = this._kit(L), item = c.ukItem;
+    if (c.tJudul) K.teks('CATATAN DAPUR', { a: 'c', b: true, s: c.ukJudul });
+    if (c.tNota) K.teks(trx.nota, { a: 'c', s: item });
+    if (c.tTanggal) K.teks(fmtTgl(trx.waktu) + ' ' + fmtJam(trx.waktu), { a: 'c', s: item });
+    if (trx.namaPembeli && c.tPembeli) K.teks(String(trx.namaPembeli).toUpperCase(), { a: 'c', b: true, s: c.ukPembeli });
+    if ((trx.pesananId || trx.cara) && c.tCara) K.teks(trx.cara === 'Antar' ? 'ONLINE - DIANTAR' : 'ONLINE - DIAMBIL', { a: 'c', b: true, s: item });
+    K.garis(c.garis, item);
+    (trx.items || []).forEach((it) => {
+      K.teks(it.qty + 'x ' + it.nama + (it.isi ? ' isi ' + it.isi : '') + (it.varianNama ? ' - ' + it.varianNama : ''), { b: true, s: item });
+      if (it.toppingText && c.tTopping) K.teks('  ' + it.toppingText, { s: item });
+      if (it.opsiText && c.tOpsi) K.teks('  ' + it.opsiText, { s: item });
+      if (it.ucapan && c.tUcapan) { K.teks('UCAPAN (' + it.keping + ' keping):', { b: true, s: item }); K.teks(it.ucapan.toUpperCase(), { a: 'c', b: true, s: c.ukUcapan }); }
+      K.baris('');
     });
     return L;
   },
-  toText(lines) { const W = this.cols(); return lines.map((l) => l.a === 'c' ? ' '.repeat(Math.max(0, Math.floor((W - l.t.length) / 2))) + l.t : l.t).join('\n'); },
-  toHtml(lines) {
-    const w = this.cols() === 48 ? '80mm' : '58mm';
-    return '<div style="width:' + w + ';padding:3mm;font:12px/1.35 \'Courier New\',monospace;color:#000">' +
-      (App.setting('Logo_Struk') ? '<div style="text-align:center"><img src="' + App.setting('Logo_Struk') + '" style="width:60%;max-width:200px"></div>' : '') +
-      lines.map((l) => '<div style="white-space:pre;text-align:' + (l.a === 'c' ? 'center' : 'left') + ';' + (l.b ? 'font-weight:700;' : '') + (l.big ? 'font-size:16px;' : '') + '">' + esc(l.t || ' ') + '</div>').join('') + '</div>';
+  // contoh transaksi untuk pratinjau & tes cetak format
+  contoh() {
+    return {
+      nota: 'KSH-' + ymd().replace(/-/g, '').slice(2) + '-A-0012', waktu: new Date().toISOString(), kasirNama: (App.user && App.user.nama) || 'Kasir',
+      namaPembeli: 'Budi', pesananId: 'PO-' + ymd().replace(/-/g, '').slice(2) + '-003', cara: 'Ambil',
+      items: [
+        { nama: 'Donat Box', isi: 6, qty: 1, harga: 20000, subtotal: 20000, toppingText: '2 Coklat, 2 Keju, 2 Matcha', ucapan: 'Happy Birthday Sinta', keping: 6 },
+        { nama: 'Roti Keju', qty: 2, harga: 10000, subtotal: 20000 },
+        { nama: 'Es Kopi Susu', qty: 1, harga: 15000, subtotal: 15000, opsiText: 'Less sugar, Large' }
+      ],
+      subtotal: 55000, diskon: 5000, promoNama: 'Promo Akhir Pekan', ongkir: 0, total: 50000, metode: 'Tunai', diterima: 100000, kembalian: 50000
+    };
+  },
+  toText(lines) {
+    return lines.map((l) => { const W = this.cols(l.s === 'besar' ? 'besar' : l.s === 'kecil' ? 'kecil' : 'normal'); return l.a === 'c' ? ' '.repeat(Math.max(0, Math.floor((W - (l.t || '').length) / 2))) + l.t : l.t; }).join('\n');
+  },
+  // HTML (dialog cetak browser & pratinjau): lebar mengikuti jumlah huruf per baris yang asli
+  toHtml(lines, o = {}) {
+    const n = this.cols('normal'), base = 12, kecil = (base * n / this.cols('kecil')).toFixed(2);
+    const logo = o.logo !== false && App.setting('Logo_Struk') ? '<div style="text-align:center;margin-bottom:4px"><img alt="" src="' + App.setting('Logo_Struk') + '" style="width:' + ({ kecil: 35, sedang: 55, besar: 80 }[o.logoUkuran] || 55) + '%"></div>' : '';
+    const baris = lines.map((l) => {
+      const sz = l.s || (l.big ? 'besar' : 'normal'), al = l.a === 'c' ? 'center' : 'left', fw = l.b ? 'font-weight:700;' : '', t = esc(l.t || '') || '&nbsp;';
+      if (sz === 'tinggi') return '<div style="text-align:' + al + ';height:' + (base * 1.35 * 2) + 'px;' + fw + '"><span style="display:inline-block;white-space:pre;transform:scaleY(2);transform-origin:0 0">' + t + '</span></div>';
+      const fs = sz === 'kecil' ? kecil : sz === 'besar' ? base * 2 : base;
+      return '<div style="white-space:pre;text-align:' + al + ';font-size:' + fs + 'px;' + fw + '">' + t + '</div>';
+    }).join('');
+    const satu = '<div class="struk-kertas" style="width:' + n + 'ch;font:' + base + 'px/1.35 \'Courier New\',monospace;color:#000;font-size:' + base + 'px">' + logo + baris + '</div>';
+    if (o.pratinjau) return satu;
+    const w = this.lebar80() ? '80mm' : '58mm';
+    return Array.from({ length: o.rangkap || 1 }, () => '<div style="width:' + w + ';padding:3mm;page-break-after:always">' + satu + '</div>').join('');
   }
 };
 
 // ---------------------------------------------------------------- ESC/POS
-function escpos(lines, logoCanvas) {
+function escpos(lines, logoCanvas, o = {}) {
   const b = [];
   const raw = (...a) => a.forEach((x) => b.push(x & 255));
   const txt = (s) => { for (const ch of s) b.push(ch.charCodeAt(0) & 255); };
   raw(0x1B, 0x40);                                              // init
-  if (logoCanvas) { raw(0x1B, 0x61, 1); rasterImage(b, logoCanvas); raw(0x0A); }
-  lines.forEach((l) => {
-    raw(0x1B, 0x61, l.a === 'c' ? 1 : 0);
-    raw(0x1B, 0x45, l.b ? 1 : 0);
-    raw(0x1D, 0x21, l.big ? 0x11 : 0x00);
-    txt(Receipt.ascii(l.t)); raw(0x0A);
-  });
-  raw(0x1D, 0x21, 0, 0x1B, 0x45, 0, 0x1B, 0x61, 0);
-  raw(0x0A, 0x0A, 0x0A, 0x1D, 0x56, 0x42, 0x00);               // feed + potong (diabaikan printer tanpa pisau)
+  for (let k = 0; k < (o.rangkap || 1); k++) {
+    if (logoCanvas) { raw(0x1B, 0x61, 1); rasterImage(b, logoCanvas); raw(0x0A); }
+    lines.forEach((l) => {
+      const sz = l.s || (l.big ? 'besar' : 'normal');
+      raw(0x1B, 0x61, l.a === 'c' ? 1 : 0);
+      raw(0x1B, 0x45, l.b ? 1 : 0);
+      raw(0x1B, 0x4D, sz === 'kecil' ? 1 : 0);                  // Font B = huruf kecil
+      raw(0x1D, 0x21, sz === 'besar' ? 0x11 : sz === 'tinggi' ? 0x01 : 0x00);
+      txt(Receipt.ascii(l.t)); raw(0x0A);
+    });
+    raw(0x1D, 0x21, 0, 0x1B, 0x4D, 0, 0x1B, 0x45, 0, 0x1B, 0x61, 0);
+    for (let i = 0; i < (o.jarak === undefined ? 3 : o.jarak); i++) raw(0x0A);
+    if (o.potong !== false) raw(0x1D, 0x56, 0x42, 0x00);       // potong (diabaikan printer tanpa pisau)
+  }
   return new Uint8Array(b);
 }
 function rasterImage(b, cv) {
@@ -121,11 +219,11 @@ function rasterImage(b, cv) {
     }
   }
 }
-async function logoForPrint() {
+async function logoForPrint(ukuran) {
   const src = App.setting('Logo_Struk'); if (!src) return null;
   try {
     const img = await dataUrlToImage(src), W = Receipt.dots();
-    const target = Math.min(W, Math.round(W * 0.55)), k = target / img.naturalWidth, h = Math.round(img.naturalHeight * k);
+    const target = Math.min(W, Math.round(W * ({ kecil: 0.35, sedang: 0.55, besar: 0.8 }[ukuran] || 0.55))), k = target / img.naturalWidth, h = Math.round(img.naturalHeight * k);
     const c = document.createElement('canvas'); c.width = W; c.height = h;
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, h); g.drawImage(img, Math.round((W - target) / 2), 0, target, h);
     return toMonoCanvas(c, W);
@@ -178,10 +276,13 @@ const Printer = {
     }
   },
   // Pintu utama: cetak daftar baris dengan metode yang dipilih
-  async print(lines, { logo = true } = {}) {
-    const mode = this.mode;
-    if (mode === 'browser') return this.browserPrint(lines);
-    const bytes = escpos(lines, logo ? await logoForPrint() : null);
+  // jenis: 'struk' | 'dapur' → jumlah rangkap, jarak akhir, potong & logo mengikuti Format struk
+  async print(lines, { logo = true, jenis = 'struk', cfg = null } = {}) {
+    const mode = this.mode, c = Receipt.cfg(cfg)[jenis === 'dapur' ? 'dapur' : 'struk'];
+    const pakaiLogo = logo && jenis !== 'dapur' && c.logo !== false;
+    const o = { rangkap: c.rangkap, jarak: c.jarak, potong: c.potong, logo: pakaiLogo, logoUkuran: c.logoUkuran };
+    if (mode === 'browser') return this.browserPrint(lines, o);
+    const bytes = escpos(lines, pakaiLogo ? await logoForPrint(c.logoUkuran) : null, o);
     if (mode === 'rawbt') {
       let s = ''; bytes.forEach((x) => { s += String.fromCharCode(x); });
       location.href = 'rawbt:base64,' + btoa(s);
@@ -195,20 +296,20 @@ const Printer = {
       if (e && e.name === 'NotFoundError') { toast('Pemilihan printer dibatalkan.', 'warn'); return false; }
       this.char = null; App.hooks.status();
       const pilih = await Modal.confirm('Gagal mencetak', esc(e.message || 'Printer tidak merespons.') + '<br><br>Cetak lewat dialog cetak browser saja?', { ok: 'Cetak lewat browser' });
-      if (pilih) this.browserPrint(lines);
+      if (pilih) this.browserPrint(lines, o);
       return false;
     }
   },
-  browserPrint(lines) {
+  browserPrint(lines, o = {}) {
     const area = $('#print-area');
-    area.innerHTML = Receipt.toHtml(lines);
+    area.innerHTML = Receipt.toHtml(lines, o);
     setTimeout(() => { window.print(); }, 150);
     return true;
   },
   async test() {
-    const W = Receipt.cols();
+    const W = Receipt.cols('normal');
     const lines = [{ a: 'c', t: App.setting('Nama_Usaha', 'Teras Visena').toUpperCase(), b: true }, { a: 'c', t: 'Tes cetak Kesh' }, { a: 'l', t: '-'.repeat(W) }, { a: 'l', t: Receipt.lr('Lebar kertas', App.setting('Lebar_Kertas', '58') + ' mm', W) }, { a: 'l', t: Receipt.lr('Waktu', fmtJam(new Date()), W) }, { a: 'c', t: 'Printer siap dipakai' }];
-    return this.print(lines);
+    return this.print(lines, { cfg: { struk: { rangkap: 1 } } });
   }
 };
 

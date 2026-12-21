@@ -30,6 +30,7 @@ const KApk = {
     P.addListener('token', () => this.daftar(true));
     this.shim();
     this.kait();
+    this.fotoSiap();
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { this.diam(); this.status(); } });
     this.diam();
     this.status();
@@ -69,6 +70,48 @@ const KApk = {
       this.ok = KPush.ok = false;
       return false;
     }
+  },
+
+  // ---------------------------------------------------------------- foto Google Drive
+  // Di dalam APK, sebagian foto Google Drive (lh3) ditolak saat dimuat langsung oleh WebView.
+  // Foto yang gagal diambil ulang lewat jalur Android (CapacitorHttp, di luar WebView), lalu disimpan
+  // di HP (IndexedDB) → tampil lagi seketika, juga saat offline.
+  fotoMem: new Map(),
+  fotoSiap() {
+    const H = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.CapacitorHttp;
+    if (!H) return;
+    window.addEventListener('error', (e) => {
+      const img = e.target;
+      if (!img || img.tagName !== 'IMG' || img.dataset.apkFoto) return;
+      const src = img.getAttribute('src') || '';
+      if (!/^https:\/\/(lh3\.googleusercontent\.com|drive\.google\.com)\//.test(src)) return;
+      e.stopPropagation();                      // tunda cadangan warna/huruf: coba jalur Android dulu
+      img.dataset.apkFoto = '1';
+      this.ambilFoto(src).then((d) => { img.src = d; }).catch(() => { img.src = 'data:image/gif;base64,'; });   // gagal → cadangan bawaan
+    }, true);
+  },
+  idDrive(url) { const m = String(url).match(/\/d\/([\w-]{20,})/) || String(url).match(/[?&]id=([\w-]{20,})/); return m ? m[1] : ''; },
+  ambilFoto(url) {
+    if (this.fotoMem.has(url)) return this.fotoMem.get(url);
+    const H = Capacitor.Plugins.CapacitorHttp, kunci = 'foto:' + url;
+    const unduh = async (u) => {
+      const r = await H.get({ url: u, responseType: 'blob', connectTimeout: 15000, readTimeout: 20000 });
+      if (!r || r.status !== 200 || !r.data) throw new Error('HTTP ' + (r && r.status));
+      const h = r.headers || {}, mime = String(h['Content-Type'] || h['content-type'] || 'image/jpeg').split(';')[0];
+      if (!/^image\//.test(mime)) throw new Error('bukan gambar: ' + mime);
+      return 'data:' + mime + ';base64,' + String(r.data).replace(/\s+/g, '');
+    };
+    const p = (async () => {
+      try { const c = await DB.get(kunci); if (c) return c; } catch (e) { /* abaikan */ }
+      let d;
+      try { d = await unduh(url); }
+      catch (e) { const id = this.idDrive(url); if (!id) throw e; d = await unduh('https://drive.google.com/thumbnail?id=' + id + '&sz=w600'); }
+      DB.set(kunci, d).catch(() => {});
+      return d;
+    })();
+    this.fotoMem.set(url, p);
+    p.catch(() => this.fotoMem.delete(url));
+    return p;
   },
 
   // ---------------------------------------------------------------- berkas, bagikan, cetak

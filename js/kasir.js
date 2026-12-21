@@ -599,7 +599,7 @@ const SuccessDialog = {
     const stat = () => { const el = $('#sstat', m); if (!el) return; el.innerHTML = navigator.onLine === false ? '<span class="badge b-warn">' + icon('wifioff', 'ico-sm') + ' Offline — transaksi disimpan & akan dikirim otomatis</span>' : (Printer.connected ? '<span class="badge b-ok">● Printer ' + esc(Printer.name) + ' terhubung</span>' : ''); };
     stat();
     $('#sprint', m).onclick = () => busy($('#sprint', m), () => Printer.print(Receipt.struk(trx)).then(stat));
-    $('#sdapur', m).onclick = () => busy($('#sdapur', m), () => Printer.print(Receipt.dapur(trx), { logo: false }));
+    $('#sdapur', m).onclick = () => busy($('#sdapur', m), () => Printer.print(Receipt.dapur(trx), { logo: false, jenis: 'dapur' }));
     $('#swa', m).onclick = () => { if (navigator.onLine === false) return toast('Butuh internet untuk WhatsApp.', 'warn'); shareWhatsApp(trx); };
   }
 };

@@ -290,7 +290,7 @@ const PO = {
     });
     const re = (p) => { m.close(); if (p) this.detail(p); };
     $('#dwa', m).onclick = () => waOpen(o.WA, this.msg(o, ''));
-    $('#ddapur', m).onclick = () => busy($('#ddapur', m), () => Printer.print(Receipt.dapur(this.dapurTrx(o)), { logo: false }));
+    $('#ddapur', m).onclick = () => busy($('#ddapur', m), () => Printer.print(Receipt.dapur(this.dapurTrx(o)), { logo: false, jenis: 'dapur' }));
     const bk = $('#dbukti', m); if (bk) bk.onclick = () => this.bukti(o, re);
     const t = $('#dterima', m); if (t) t.onclick = () => this.terima(o, re);
     const s = $('#dsiap', m); if (s) s.onclick = () => busy(s, async () => { const p = await this.act(o, 'siap'); if (p) { re(p); this.offerWa(p, 'siap'); } });

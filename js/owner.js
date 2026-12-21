@@ -805,6 +805,65 @@ const PromoPage = {
   edit(row) { formModal({ title: row.ID ? 'Ubah promo' : 'Buat promo', sheet: 'Promo', row: Object.assign({ Jenis: 'Persen', Target: 'Semua', Status: 'Aktif' }, row), fields: DEF.Promo, onSaved: () => this.render() }); }
 };
 
+// ---------------------------------------------------------------- Format struk & Catatan Dapur (Owner)
+const StrukFormat = {
+  open() {
+    let d = Receipt.cfg(), tab = 'struk';
+    const m = Modal.open({
+      title: 'Format struk', cls: 'wide sf-modal',
+      body: '<div class="pills" id="sftab" role="tablist" style="margin-bottom:12px"><button class="pill active" data-t="struk">Struk pembeli</button><button class="pill" data-t="dapur">Catatan dapur</button></div>' +
+        '<div class="sf-grid"><div id="sfform" class="stack"></div><div class="sf-prev"><div class="flabel">Pratinjau (' + (Receipt.lebar80() ? '80' : '58') + ' mm)</div><div class="sf-kertas" id="sfprev"></div></div></div>',
+      foot: '<button class="btn btn-ghost" id="sfreset">Kembalikan bawaan</button><span class="grow"></span><button class="btn btn-outline" id="sftes">' + icon('printer', 'ico-sm') + 'Tes cetak</button><button class="btn btn-primary" id="sfsave" data-busy=" Menyimpan…">Simpan</button>'
+    });
+    const sel = (k, label, opts) => '<div class="field"><label for="sf_' + k + '">' + label + '</label><select class="input" id="sf_' + k + '" data-k="' + k + '">' + opts.map(([v, l]) => '<option value="' + v + '"' + (String(d[tab][k]) === String(v) ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>';
+    const cek = (k, label) => '<label class="sf-cek"><input type="checkbox" data-k="' + k + '"' + (d[tab][k] ? ' checked' : '') + '><span>' + label + '</span></label>';
+    const angka = (k, label, min, max, unit) => '<div class="field"><label for="sf_' + k + '">' + label + '</label><div class="row"><input class="input" type="number" inputmode="numeric" min="' + min + '" max="' + max + '" id="sf_' + k + '" data-k="' + k + '" value="' + esc(d[tab][k]) + '" style="max-width:90px"><span class="muted small">' + unit + '</span></div></div>';
+    const teks = (k, label, ph) => '<div class="field"><label for="sf_' + k + '">' + label + '</label><textarea class="input" rows="2" maxlength="200" id="sf_' + k + '" data-k="' + k + '" placeholder="' + esc(ph) + '">' + esc(d[tab][k] || '') + '</textarea></div>';
+    const grup = (judul, isi) => '<div><div class="sf-judul">' + judul + '</div>' + isi + '</div>';
+    const GARIS = [['-', '- - - - (strip)'], ['=', '= = = = (ganda)'], ['.', '. . . . (titik)'], ['*', '* * * * (bintang)'], ['kosong', 'Baris kosong'], ['tidak', 'Tanpa garis']];
+    const paintForm = () => {
+      const f = $('#sfform', m);
+      if (tab === 'struk') {
+        f.innerHTML =
+          grup('Ukuran huruf', '<div class="grid2">' + sel('ukNama', 'Nama toko', UKURAN) + sel('ukInfo', 'Tagline, alamat, WA, catatan', UKURAN.slice(0, 2)) + sel('ukIsi', 'Isi struk (item & harga)', UKURAN.slice(0, 3)) + sel('ukTotal', 'Baris TOTAL', UKURAN) + '</div>') +
+          grup('Tampilkan', '<div class="sf-ceks">' + cek('logo', 'Logo') + cek('tTagline', 'Tagline') + cek('tAlamat', 'Alamat') + cek('tWa', 'No. WA') + cek('tNota', 'No. nota') + cek('tTanggal', 'Tanggal & jam') + cek('tKasir', 'Nama kasir') + cek('tPembeli', 'Nama pembeli') + cek('tOnline', 'Kode pesanan online') + cek('tTopping', 'Rincian topping') + cek('tOpsi', 'Opsi minuman') + cek('tUcapan', 'Tulisan ucapan') + cek('tBayar', 'Metode bayar') + cek('tKembali', 'Kembalian') + cek('tCatatan', 'Catatan kaki') + '</div>') +
+          grup('Tata letak', '<div class="grid2">' + sel('rataKepala', 'Kepala struk', [['c', 'Rata tengah'], ['l', 'Rata kiri']]) + sel('garis', 'Garis pemisah', GARIS) + sel('formatItem', 'Baris item', [['dua', '2 baris (nama, lalu jumlah × harga)'], ['satu', '1 baris (2x Roti Keju ... 20.000)']]) + sel('logoUkuran', 'Ukuran logo', [['kecil', 'Kecil'], ['sedang', 'Sedang'], ['besar', 'Besar']]) + '</div>') +
+          grup('Teks tambahan', teks('teksAtas', 'Di bawah alamat', 'mis. IG @terasvisena · Buka 07.00–21.00') + teks('teksBawah', 'Di bawah catatan kaki', 'mis. Kritik & saran: 0812…') + '<div class="hint">Catatan kaki utama diubah di kartu <b>Struk & laporan</b>.</div>') +
+          grup('Kertas', '<div class="grid2">' + angka('jarak', 'Jarak kosong di akhir', 0, 8, 'baris') + angka('rangkap', 'Jumlah cetak', 1, 3, 'rangkap') + '</div>' + cek('potong', 'Potong kertas otomatis (printer berpisau)'));
+      } else {
+        f.innerHTML =
+          grup('Ukuran huruf', '<div class="grid2">' + sel('ukJudul', 'Judul CATATAN DAPUR', UKURAN) + sel('ukPembeli', 'Nama pembeli', UKURAN) + sel('ukItem', 'Daftar item', UKURAN.slice(0, 3)) + sel('ukUcapan', 'Tulisan ucapan', UKURAN) + '</div>') +
+          grup('Tampilkan', '<div class="sf-ceks">' + cek('tJudul', 'Judul') + cek('tNota', 'No. nota') + cek('tTanggal', 'Tanggal & jam') + cek('tPembeli', 'Nama pembeli') + cek('tCara', 'Ambil / diantar') + cek('tTopping', 'Rincian topping') + cek('tOpsi', 'Opsi minuman') + cek('tUcapan', 'Tulisan ucapan') + '</div>') +
+          grup('Tata letak', '<div class="grid2">' + sel('garis', 'Garis pemisah', GARIS) + '</div>') +
+          grup('Kertas', '<div class="grid2">' + angka('jarak', 'Jarak kosong di akhir', 0, 8, 'baris') + angka('rangkap', 'Jumlah cetak', 1, 3, 'rangkap') + '</div>' + cek('potong', 'Potong kertas otomatis (printer berpisau)'));
+      }
+      $$('[data-k]', f).forEach((el) => {
+        const ev = el.tagName === 'TEXTAREA' || el.type === 'number' ? 'input' : 'change';
+        el.addEventListener(ev, () => { d[tab][el.dataset.k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value; paintPrev(); });
+      });
+      paintPrev();
+    };
+    const paintPrev = () => {
+      const c = Receipt.cfg(d), trx = Receipt.contoh();
+      const lines = tab === 'struk' ? Receipt.struk(trx, d) : Receipt.dapur(trx, d);
+      const k = c[tab], rangkap = k.rangkap > 1 ? '<div class="sf-catat">× ' + k.rangkap + ' rangkap</div>' : '';
+      $('#sfprev', m).innerHTML = Receipt.toHtml(lines, { pratinjau: true, logo: tab === 'struk' && k.logo, logoUkuran: k.logoUkuran }) + '<div class="sf-sobek" style="height:' + (k.jarak * 8) + 'px"></div>' + (k.potong ? '<div class="sf-potong">✂ potong</div>' : '') + rangkap;
+    };
+    $$('#sftab [data-t]', m).forEach((b) => b.onclick = () => { tab = b.dataset.t; $$('#sftab [data-t]', m).forEach((x) => x.classList.toggle('active', x === b)); paintForm(); });
+    $('#sfreset', m).onclick = () => { d[tab] = Object.assign({}, STRUK_DEF[tab]); paintForm(); toast('Pengaturan ' + (tab === 'struk' ? 'struk' : 'catatan dapur') + ' dikembalikan ke bawaan. Tekan Simpan untuk memakainya.'); };
+    $('#sftes', m).onclick = (e) => busy(e.currentTarget, () => { const trx = Receipt.contoh(); return Printer.print(tab === 'struk' ? Receipt.struk(trx, d) : Receipt.dapur(trx, d), { jenis: tab, cfg: d, logo: tab === 'struk' }); });
+    $('#sfsave', m).onclick = (e) => busy(e.currentTarget, async () => {
+      const c = Receipt.cfg(d), v = JSON.stringify(c);
+      const r = await api('simpanPengaturan', { Struk_Format: v });
+      if (!r.success) return toast(r.message || 'Gagal menyimpan', 'error');
+      [App.menu && App.menu.pengaturan, App.owner && App.owner.pengaturan].forEach((o) => { if (o) o.Struk_Format = v; });
+      if (App.menu) DB.set('menu', App.menu).catch(() => {});
+      m.close(); toast('Format struk disimpan ✓ Berlaku di semua HP kasir.');
+    });
+    paintForm();
+  }
+};
+
 // ---------------------------------------------------------------- halaman Akun & Pengaturan
 const Akun = {
   template() { return '<div class="page-head"><h2>Akun & Pengaturan</h2></div><div id="abody" class="stack"></div>'; },
@@ -833,6 +892,7 @@ const Akun = {
         fieldHtml({ k: 'Margin_Min', label: 'Batas margin minimum (%)', type: 'number', min: 0 }, s.Margin_Min) + fieldHtml({ k: 'Email_Ringkasan', label: 'Email ringkasan harian (21.00)', hint: 'Kosongkan = email pemilik Apps Script' }, s.Email_Ringkasan) + '</div>' +
         '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-primary" id="astruk" data-busy=" Menyimpan…">Simpan</button></div>');
       const ln = tokoLink(), titik = s.Maps_Titik || '';
+      html += sec('Format struk', '<div class="row wrap"><div class="grow muted small" style="min-width:200px">Ukuran huruf, bagian yang dicetak, garis, teks tambahan, jarak kertas & jumlah rangkap — untuk struk pembeli dan Catatan Dapur. Berlaku di semua HP kasir.</div><button class="btn btn-primary btn-sm" id="asformat">' + icon('printer', 'ico-sm') + 'Atur format struk</button></div>');
       html += sec('Toko online', '<div class="tl-link"><div class="grow" style="min-width:0"><div class="label-up">Link untuk pembeli</div><a href="' + esc(ln) + '" target="_blank" rel="noopener" class="tl-url">' + esc(ln) + '</a></div><button class="btn btn-outline btn-sm" id="atlcopy">' + icon('copy', 'ico-sm') + 'Salin</button><button class="btn btn-outline btn-sm" id="atlqr">' + icon('qr', 'ico-sm') + 'QR code</button><button class="btn btn-primary btn-sm" id="atlshare">' + icon('wa', 'ico-sm') + 'Bagikan</button></div>' +
         '<div class="grid2" style="margin-top:14px">' + TOKO_F.map((f) => fieldHtml(f, s[f.k])).join('') + '</div>' +
         (titik || s.Maps_Lokasi ? '<div class="map-prev"><iframe title="Peta lokasi toko" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=' + encodeURIComponent(titik || s.Maps_Lokasi) + '&z=16&output=embed"></iframe>' + (s.Maps_Lokasi && !titik ? '<div class="hint" style="padding:6px 10px">Titik koordinat belum terbaca dari link — peta memakai teks alamat. Coba tempel koordinat (mis. 0.5021, 117.5512).</div>' : '') + '</div>' : '') +
@@ -870,6 +930,7 @@ const Akun = {
     const pm = $('#apm'); if (pm) pm.onchange = () => { Printer.mode = pm.value; this.render(); };
     on('abt', (e) => busy(e.currentTarget, async () => { try { Printer.char = null; await Printer.connect(true); toast('Printer tersambung'); } catch (err) { if (err.name !== 'NotFoundError') toast(err.message, 'error'); } this.render(); }));
     on('abtf', async () => { await Printer.forget(); this.render(); });
+    on('asformat', () => StrukFormat.open());
     on('atest', (e) => busy(e.currentTarget, () => Printer.test().then(() => this.render())));
     on('aident', (e) => this.saveSettings(e.currentTarget, ['Nama_Usaha', 'Tagline', 'Alamat', 'No_WA']));
     on('astruk', (e) => this.saveSettings(e.currentTarget, ['Catatan_Struk', 'Lebar_Kertas', 'Margin_Min', 'Email_Ringkasan']));

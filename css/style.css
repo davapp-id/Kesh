@@ -605,3 +605,21 @@ input[type=range] { width: 100%; accent-color: var(--maroon); }
   html.apk-cetak-on #print-area { display: none !important; }
 }
 html.apk { --safe-b: var(--apk-aman-bawah, env(safe-area-inset-bottom, 0px)); --safe-t: var(--apk-aman-atas, env(safe-area-inset-top, 0px)); }
+
+/* ---------- v1.13.1: format struk ---------- */
+.sf-modal { max-width: 980px; }
+.sf-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; align-items: start; }
+.sf-prev { position: sticky; top: 0; }
+.sf-kertas { background: #fff; color: #000; padding: 12px 10px; border-radius: 6px; box-shadow: 0 1px 0 var(--border), 0 6px 18px rgba(54, 17, 26, .12); max-height: 70vh; overflow: auto; }
+.sf-kertas .struk-kertas { margin: 0 auto; }
+.sf-sobek { border-bottom: 1px dashed #bbb; }
+.sf-potong, .sf-catat { text-align: center; font-size: 11px; color: #888; margin-top: 4px; }
+.sf-judul { font-weight: 700; color: var(--maroon); margin: 4px 0 8px; }
+.sf-ceks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 12px; }
+.sf-cek { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.sf-cek input { width: 20px; height: 20px; accent-color: var(--maroon); flex: none; }
+@media (max-width: 820px) {
+  .sf-grid { grid-template-columns: 1fr; }
+  .sf-prev { order: -1; position: static; }
+  .sf-kertas { max-height: 42vh; }
+}

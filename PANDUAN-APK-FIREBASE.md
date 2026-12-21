@@ -66,6 +66,8 @@ Kesh versi web (Chrome) tetap jalan seperti biasa. Pembeli tetap memesan lewat l
 
 > ⚠️ Jangan memilih "Penerapan baru". Alamat server (URL) akan berubah dan Kesh tidak tersambung.
 
+6. Di bilah atas editor, pilih fungsi **`perbaruiIzin`** → klik **▶ Jalankan** → **Tinjau izin** → pilih akun Anda → **Lanjutan** → **Buka Kesh (tidak aman)** → **Izinkan**. Ini memberi izin server untuk menghubungi Firebase. Cukup sekali.
+
 ---
 
 ## Langkah 2 — Buat proyek Firebase & unduh google-services.json
