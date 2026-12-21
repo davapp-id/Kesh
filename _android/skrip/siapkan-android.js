@@ -57,8 +57,9 @@ if (!/signingConfigs\s*\{[\s\S]*?rilis/.test(g)) {
   g = g.replace(/buildTypes\s*\{\s*release\s*\{/, (m) => m + `
             if (System.getenv("APK_KUNCI_FILE")) signingConfig signingConfigs.rilis`);
 }
-g = g.replace(/versionCode\s+\S+/, 'versionCode (System.getenv("APK_BUILD") ?: "1").toInteger()')
-     .replace(/versionName\s+"[^"]*"/, 'versionName (System.getenv("APK_VERSI") ?: "1.0.0")');
+// Catatan: tanpa spasi sebelum "(" — di Groovy `versionCode (x).toInteger()` terbaca versionCode(x).toInteger() → gagal
+g = g.replace(/versionCode\s+\S+.*$/m, 'versionCode(Integer.parseInt(System.getenv("APK_BUILD") ?: "1"))')
+     .replace(/versionName\s+"[^"]*"/, 'versionName(System.getenv("APK_VERSI") ?: "1.0.0")');
 if (!/signingConfig signingConfigs\.rilis/.test(g)) gagal('blok buildTypes.release tidak ditemukan di app/build.gradle (format Capacitor berubah?).');
 fs.writeFileSync(gradle, g);
 
