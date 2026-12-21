@@ -192,6 +192,11 @@ async function startApp() {
   Sync.kick(1500);
   PO.start();
   warmUpServer();
+  if (App.isOwner) {                                   // laporan disiapkan di latar belakang (setelah aplikasi tampil & setiap selesai sinkron)
+    setTimeout(() => Laporan.prefetch(), 5000);
+    document.addEventListener('kesh:synced', () => { Laporan.syncAt = Date.now(); });
+    document.addEventListener('kesh:synced', debounce(() => Laporan.prefetch(), 4000));
+  }
   refreshMenu().then(() => { if (App.currentPage === 'kasir') Kasir.renderMenuWarn(); });
   checkLock();
   // rapikan transaksi lama yang sudah terkirim (> 30 hari)

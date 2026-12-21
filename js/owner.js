@@ -673,6 +673,14 @@ const Laporan = {
     $('#ldari', el).value = ymd(new Date(Date.now() - 6 * 864e5)); $('#lsampai', el).value = ymd();
     document.addEventListener('kesh:synced', () => { if (App.currentPage === 'laporan') this.load(true); });
   },
+  // Siapkan laporan "Bulan ini" di latar belakang → saat menu Laporan dibuka, angka langsung tampil
+  async prefetch() {
+    if (!App.isOwner || navigator.onLine === false || App.currentPage === 'laporan') return;
+    const n = new Date(), dari = ymd(new Date(n.getFullYear(), n.getMonth(), 1)), sampai = ymd(n), key = 'lap:' + App.user.username + ':' + dari + '_' + sampai;
+    const c = await DB.get(key); if (c && Date.now() - c.t < 60000 && c.t > (this.syncAt || 0)) return;
+    const r = await api('laporan', { dari, sampai }, { tries: 1 });
+    if (r.success) await DB.set(key, { t: Date.now(), h: hashStr(JSON.stringify(r.data)), data: r.data });
+  },
   paintPre() { $$('#lpre [data-p]').forEach((b) => b.classList.toggle('active', b.dataset.p === this.preset)); },
   range() {
     const n = new Date(), t = ymd(n);
@@ -689,7 +697,7 @@ const Laporan = {
     const c = await DB.get(key);
     if (c) this.render(c.data, true); else this.skeleton();
     this.note(c);
-    if (c && !force && Date.now() - c.t < 60000) return;
+    if (c && !force && Date.now() - c.t < 60000 && c.t > (this.syncAt || 0)) return;   // data cache masih segar & tidak ada transaksi baru sejak itu
     if (navigator.onLine === false) return;
     const r = await api('laporan', { dari, sampai });
     if (r.success) {

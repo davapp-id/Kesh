@@ -136,9 +136,13 @@ const Kasir = {
       const harga = M.hargaMulai(p), mulai = p.Tipe_Jual === 'Box' || (p.Tipe_Jual === 'Varian' && M.varianOf(p.ID).length > 1);
       const tag = p.Tipe_Jual === 'Box' ? '<span class="tag">' + (p.Pakai_Topping === 'Y' ? 'Pilih topping' : 'Pilih isi') + '</span>' : (p.Tipe_Jual === 'Varian' ? '<span class="tag">Pilih varian</span>' : '');
       const habis = (p.Tipe_Jual === 'Box' && !M.paketOf(p.ID).length) || (p.Tipe_Jual === 'Varian' && !M.varianOf(p.ID).length);
-      return '<button class="prod' + (habis ? ' off' : '') + '" data-p="' + esc(p.ID) + '"><div class="ph">' + prodImg(p) + '</div>' + tag + (this.simple(p) ? '<span class="pcnt" data-pc="' + esc(p.ID) + '" hidden></span>' : '') + '<div class="nm">' + esc(p.Nama) + '</div><div class="pr">' + (mulai ? '<span class="muted small" style="font-weight:500">mulai </span>' : '') + rp(harga) + '</div></button>';
+      return '<button class="prod' + (habis ? ' off' : '') + '" data-p="' + esc(p.ID) + '"><div class="ph">' + prodImg(p) + '</div>' + tag + (this.simple(p) ? '<span class="pcnt" data-pc="' + esc(p.ID) + '" hidden></span>' : '') + '<div class="nm">' + esc(p.Nama) + '</div><div class="pr">' + (mulai ? '<span class="muted small" style="font-weight:500">mulai </span>' : '') + rp(harga) + '</div>' + (this.simple(p) ? '<span class="pstep" data-ps="' + esc(p.ID) + '"><span class="ps-b" data-pm="' + esc(p.ID) + '" role="button" tabindex="0" aria-label="Kurangi ' + esc(p.Nama) + '">−</span><b>0</b><span class="ps-b" data-pp="' + esc(p.ID) + '" role="button" tabindex="0" aria-label="Tambah ' + esc(p.Nama) + '">+</span></span>' : '') + '</button>';
     }).join('');
-    $$('[data-p]', g).forEach((b) => b.onclick = () => this.pick(M.produk(b.dataset.p)));
+    $$('[data-p]', g).forEach((b) => b.onclick = (e) => {
+      const m = e.target.closest('[data-pm]');
+      if (m) { e.stopPropagation(); return this.kurang(m.dataset.pm); }   // tombol − di foto: kurangi 1
+      this.pick(M.produk(b.dataset.p));
+    });
     this.paintCounts();
   },
   // produk satuan tanpa pilihan: langsung masuk keranjang, angka di sudut = jumlah di keranjang
@@ -150,6 +154,13 @@ const Kasir = {
       b.closest('.prod').classList.toggle('in-cart', n > 0);
       if (bump === b.dataset.pc) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
     });
+    $$('[data-ps]').forEach((s) => { const n = c[s.dataset.ps] || 0; s.classList.toggle('zero', !n); $('b', s).textContent = n; });
+  },
+  kurang(id) {
+    const it = Cart.items.find((x) => x.sig === 'S|' + id); if (!it) return;
+    Cart.setQty(it.key, num(it.qty) - 1);
+    this.paintCounts();
+    if (navigator.vibrate) navigator.vibrate(10);
   },
   pick(p) {
     if (!p) return;
