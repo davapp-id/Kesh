@@ -5,7 +5,7 @@
    • Update berversi       → naikkan VERSION (pakai scripts/bump_version.py)
    Letakkan file ini di ROOT aplikasi (satu folder dengan index.html).
    ========================================================================== */
-const VERSION = 'kesh-v1.12.3';            // ← NAIKKAN setiap kali file frontend berubah
+const VERSION = 'kesh-v1.13.0';            // ← NAIKKAN setiap kali file frontend berubah
 const SPA = true;                        // true = 1 halaman (routing #), false = banyak halaman .html
 const OFFLINE_PAGE = 'offline.html';     // cadangan bila halaman belum pernah di-cache
 
@@ -15,17 +15,19 @@ const SHELL = [
   'index.html',
   'manifest.webmanifest',
   'offline.html',
-  'pwa.js?v=1.12.3',
-  'css/style.css?v=1.12.3',
-  'js/config.js?v=1.12.3',
-  'js/core.js?v=1.12.3',
-  'js/printer.js?v=1.12.3',
-  'js/kasir.js?v=1.12.3',
-  'js/owner.js?v=1.12.3',
-  'js/nada.js?v=1.12.3',
-  'js/pesanan.js?v=1.12.3',
-  'vendor/qrcode.min.js?v=1.12.3',
-  'js/app.js?v=1.12.3',
+  'pwa.js?v=1.13.0',
+  'css/style.css?v=1.13.0',
+  'js/config.js?v=1.13.0',
+  'js/core.js?v=1.13.0',
+  'js/printer.js?v=1.13.0',
+  'js/kasir.js?v=1.13.0',
+  'js/owner.js?v=1.13.0',
+  'js/nada.js?v=1.13.0',
+  'js/pesanan.js?v=1.13.0',
+  'vendor/qrcode.min.js?v=1.13.0',
+  'js/app.js?v=1.13.0',
+  'js/kesh-apk.js?v=1.13.0',
+  'js/apk.js?v=1.13.0',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/maskable-512.png',

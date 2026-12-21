@@ -9,7 +9,11 @@
 const PO_LABEL = { Baru: 'Baru', Diterima: 'Diproses', Siap: 'Siap', Selesai: 'Selesai', Ditolak: 'Ditolak', Dibatalkan: 'Dibatalkan' };
 const PO_BADGE = { Baru: 'b-warn', Diterima: 'b-info', Siap: 'b-ok', Selesai: 'b-ok', Ditolak: 'b-bad', Dibatalkan: 'b-bad' };
 
-function tokoLink() { return new URL('toko.html', location.href.split('#')[0]).href; }
+function tokoLink() {
+  // di APK alamat halaman adalah https://localhost → pakai alamat situs GitHub Pages
+  const dasar = window.KApk && KApk.aktif() && KApk.situs ? KApk.situs : location.href.split('#')[0];
+  return new URL('toko.html', dasar).href;
+}
 function waNum(w) { w = String(w || '').replace(/\D/g, ''); return w.indexOf('0') === 0 ? '62' + w.slice(1) : w; }
 function waOpen(no, text) { window.open('https://wa.me/' + waNum(no) + '?text=' + encodeURIComponent(text), '_blank', 'noopener'); }
 function agoText(d) {
@@ -40,6 +44,7 @@ const KPush = {
     try { const c = await caches.open('push-data'); await c.put(new URL('__kesh-push', location.href).href, new Response(JSON.stringify({ gas: window.KESH_CONFIG.GAS_URL, token: (App.session && App.session.token) || '' }))); } catch (e) { /* tidak didukung */ }
   },
   async daftar(paksa) {
+    if (window.KApk && KApk.aktif()) return KApk.daftar(paksa);      // APK Android: lewat Firebase
     if (!this.bisa() || Notification.permission !== 'granted' || !App.session || navigator.onLine === false) return false;
     await this.simpanAkses();
     try {
@@ -116,8 +121,10 @@ const PO = {
     localStorage.setItem('kesh:poSeen', JSON.stringify(Array.from(this.seen).slice(-300)));
     const title = baru.length ? (baru.length === 1 ? 'Pesanan online baru' : baru.length + ' pesanan online baru') : 'Bukti bayar masuk';
     const body = baru.length ? baru.map((o) => o.Nama + ' · ' + rp(o.Total) + ' · ' + (o.Cara === 'Antar' ? 'diantar' : 'ambil')).join('\n') : cek.map((o) => o.ID + ' · ' + o.Nama).join('\n');
-    this.beep();
-    if (navigator.vibrate) navigator.vibrate([180, 80, 180]);
+    // APK di latar belakang: notifikasi Android (Firebase) yang berbunyi — jangan dobel
+    const apkLatar = window.KApk && KApk.aktif() && KApk.siap() && document.visibilityState !== 'visible';
+    if (!apkLatar) this.beep();
+    if (navigator.vibrate && !apkLatar) navigator.vibrate([180, 80, 180]);
     if (App.currentPage !== 'pesanan') toastAction(title + ': ' + body.split('\n')[0], 'Lihat', () => go('pesanan'));
     if (window.Notification && Notification.permission === 'granted' && (document.visibilityState !== 'visible' || App.currentPage !== 'pesanan')) {
       const opt = { body, icon: 'icons/icon-192.png', badge: 'icons/favicon-32.png', tag: 'kesh-pesanan', renotify: !KPush.ok };   // bila push aktif, SW sudah membunyikan
@@ -183,9 +190,10 @@ const PO = {
     $('#porefresh', el).onclick = () => busy($('#porefresh', el), () => this.load());
     $('#polink', el).onclick = () => this.shareLink();
   },
-  show() { this.stopRing(); this.paintNotif(); this.paint(); if (navigator.onLine !== false) this.load(); },
+  show() { this.stopRing(); if (window.KApk) KApk.diam(); this.paintNotif(); this.paint(); if (navigator.onLine !== false) this.load(); },
   paintNotif() {
     const el = $('#ponotif'); if (!el) return;
+    if (window.KApk && KApk.aktif()) { el.innerHTML = KApk.barisPesanan(); KApk.bindPesanan(); $('#ponada') && ($('#ponada').onclick = () => this.nadaPicker()); return; }
     const can = window.Notification && Notification.permission === 'default';
     const izin = window.Notification ? Notification.permission : 'x';
     el.innerHTML = (can ? '<div class="notice" style="margin-bottom:12px;background:var(--paper);color:var(--text)">' + icon('bell') + '<div class="grow"><b>Nyalakan notifikasi</b> agar HP berbunyi saat ada pesanan baru — juga saat Kesh di latar belakang atau layar mati.</div><button class="btn btn-primary btn-sm" id="ponon">Nyalakan</button></div>'
@@ -422,6 +430,7 @@ const TokoQR = {
       } catch (e) { /* dibatalkan */ }
     };
     $('#qrprint', m).onclick = () => {
+      if (window.KApk && KApk.aktif()) return KApk.cetakGambar(png);
       const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'; document.body.appendChild(f);
       const d = f.contentDocument; d.open();
       d.write('<!doctype html><html><head><title>QR ' + esc(nama) + '</title><style>@page{size:A5;margin:10mm}html,body{margin:0}img{display:block;width:100%;height:auto;max-height:190mm;object-fit:contain;margin:0 auto}</style></head><body><img src="' + png + '"></body></html>');

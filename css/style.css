@@ -595,3 +595,13 @@ input[type=range] { width: 100%; accent-color: var(--maroon); }
 .pstep [data-pp] { background: var(--maroon); color: #FBF4E6; }
 .pstep.zero [data-pm] { opacity: .35; }
 .pstep.zero b { color: var(--muted); }
+
+/* ---------- v1.13.0: aplikasi Android (APK) ---------- */
+.apk-cetak { position: fixed; inset: 0; z-index: 2147483600; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; }
+.apk-cetak img { max-width: 100%; max-height: 80vh; object-fit: contain; }
+@media print {
+  html.apk-cetak-on body > #apk-cetak { display: flex !important; position: static; padding: 0; }
+  html.apk-cetak-on body > #apk-cetak button { display: none !important; }
+  html.apk-cetak-on #print-area { display: none !important; }
+}
+html.apk { --safe-b: var(--apk-aman-bawah, env(safe-area-inset-bottom, 0px)); --safe-t: var(--apk-aman-atas, env(safe-area-inset-top, 0px)); }

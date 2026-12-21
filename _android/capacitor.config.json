@@ -1,0 +1,12 @@
+{
+  "appId": "id.terasvisena.kesh",
+  "appName": "Kesh",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#4A1820"
+  },
+  "plugins": {
+    "Jembatan": { "urlPembaruan": "", "repo": "" }
+  }
+}

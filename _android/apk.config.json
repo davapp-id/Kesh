@@ -1,0 +1,34 @@
+{
+  "nama": "Kesh",
+  "paket": "id.terasvisena.kesh",
+  "slug": "kesh",
+  "warna": "#4A1820",
+  "warnaLatarIkon": "#4A1820",
+  "izinTambahan": [
+    "POST_NOTIFICATIONS",
+    "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+    "VIBRATE",
+    "WAKE_LOCK"
+  ],
+  "lewati": [
+    ".git",
+    ".github",
+    "_android",
+    "backend",
+    "node_modules",
+    "out",
+    "server",
+    "test",
+    "tests",
+    "toko-sw.js",
+    "toko.html",
+    "tools"
+  ],
+  "pluginTambahan": [
+    "KeshNotifPlugin"
+  ],
+  "firebase": {
+    "messaging": "25.0.1",
+    "layanan": "KeshPesanService"
+  }
+}

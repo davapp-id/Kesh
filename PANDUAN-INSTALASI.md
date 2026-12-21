@@ -163,6 +163,10 @@ Tambahan ini otomatis masuk ke HPP semua produk dan varian, Kalkulator HPP, dan 
 
 Selama penjualan belum 7 hari, mode **Otomatis** memakai angka yang diisi sendiri.
 
+## Aplikasi Android (APK) + notifikasi Firebase
+
+Kesh bisa dipasang sebagai aplikasi Android yang berbunyi saat ada pesanan online walau aplikasi tertutup. Langkah lengkapnya ada di **PANDUAN-APK-FIREBASE.md**.
+
 ## Cara memperbarui
 
 **Server (`Kode.gs`):** tempel kode baru, lalu **Terapkan → Kelola penerapan → ✏️ Edit → Versi: Versi baru → Terapkan**. Jangan membuat "Penerapan baru", karena URL akan berubah.

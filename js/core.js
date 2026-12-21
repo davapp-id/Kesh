@@ -144,7 +144,7 @@ const App = {
 const deviceId = (() => { let id = localStorage.getItem('kesh:deviceId'); if (!id) { id = uuid(); localStorage.setItem('kesh:deviceId', id); } return id; })();
 
 // ---------------------------------------------------------------- API (fetch ke GAS)
-const READ_ACTIONS = /^(bootstrap|riwayat|detailNota|laporan|log|cekPinOwner|pesananPing|pesananList|buktiBayar)$/;
+const READ_ACTIONS = /^(bootstrap|riwayat|detailNota|laporan|log|cekPinOwner|pesananPing|pesananList|buktiBayar|pesananBaru|fcmStatus)$/;
 async function apiOnce(action, data, timeout, reqId) {
   const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), timeout), t0 = performance.now();
   try {

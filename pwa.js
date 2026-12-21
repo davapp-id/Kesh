@@ -10,6 +10,12 @@
    ========================================================================== */
 (function () {
   'use strict';
+  // Di aplikasi Android (APK) tampilan dibundel & diperbarui oleh APK sendiri: service worker & tombol Instal tidak dipakai
+  if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+    if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); }).catch(function () {});
+    window.PWA = { canInstall: false, isInstalled: true, install: function () {}, checkUpdate: function () {} };
+    return;
+  }
   var TEXT = {
     update: 'Versi baru tersedia',
     reload: 'Muat ulang',

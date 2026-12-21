@@ -141,7 +141,7 @@ const Printer = {
   get connected() { return !!(this.char && this.device && this.device.gatt && this.device.gatt.connected); },
   supported() { return !!navigator.bluetooth; },
   async connect(pick) {
-    if (!navigator.bluetooth) throw new Error('Browser ini tidak mendukung Bluetooth. Pakai Chrome di Android, atau ganti metode cetak di menu Akun.');
+    if (!navigator.bluetooth) throw new Error(window.KApk && KApk.aktif() ? 'Di aplikasi Android, pakai metode cetak RawBT (menu Akun → Printer struk).' : 'Browser ini tidak mendukung Bluetooth. Pakai Chrome di Android, atau ganti metode cetak di menu Akun.');
     if (this.connected) return true;
     let dev = this.device;
     if (!dev && navigator.bluetooth.getDevices) {
