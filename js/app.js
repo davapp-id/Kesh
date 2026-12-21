@@ -71,9 +71,15 @@ async function doLogin(username, pin) {
   if (!username) return show('Isi username dulu.');
   if (!/^\d{6}$/.test(pin)) return show('PIN harus 6 digit.');
   localStorage.setItem('kesh:lastUser', username);
+  msg.innerHTML = '';
+  // Kabar tunggu: server Google kadang perlu "bangun" dulu (beberapa detik) bila lama tidak dipakai
+  const tunggu = [setTimeout(() => { msg.innerHTML = '<div class="alert alert-info">Menghubungkan ke server…</div>'; }, 2500),
+    setTimeout(() => { msg.innerHTML = '<div class="alert alert-info">Server sedang bangun &amp; menyiapkan data. Biasanya kurang dari 20 detik, mohon tunggu…</div>'; }, 8000)];
   await busy(btn, async () => {
     let res = null;
-    if (navigator.onLine !== false && window.KESH_CONFIG.GAS_URL.indexOf('GANTI_') < 0) res = await api('login', { username, pin, deviceId }, { tries: 2, timeout: 30000 });
+    try {
+      if (navigator.onLine !== false && window.KESH_CONFIG.GAS_URL.indexOf('GANTI_') < 0) res = await api('login', { username, pin, deviceId }, { tries: 2, timeout: 40000 });
+    } finally { tunggu.forEach(clearTimeout); msg.innerHTML = ''; }
     if (res && res.success) {
       const d = res.data;
       App.session = { token: d.token, exp: d.exp, user: d.user, device: d.device, lastAuth: Date.now() };
@@ -85,9 +91,13 @@ async function doLogin(username, pin) {
     if (res && !res.network) return show(res.message || 'Gagal masuk.');
     // Offline / server tak terjangkau → coba login offline dengan akun yang pernah masuk di perangkat ini
     const a = ((await DB.get('accounts')) || {})[username];
-    if (!a) return show(window.KESH_CONFIG.GAS_URL.indexOf('GANTI_') >= 0 ? 'URL server belum diisi di js/config.js.' : 'Tidak ada internet, dan akun ini belum pernah masuk di perangkat ini.', 'warn');
+    if (!a) return show(window.KESH_CONFIG.GAS_URL.indexOf('GANTI_') >= 0 ? 'URL server belum diisi di js/config.js.' : res && navigator.onLine !== false ? 'Server belum menjawab (' + (res.message || 'koneksi terputus') + '). Tekan Masuk sekali lagi.' : 'Tidak ada internet, dan akun ini belum pernah masuk di perangkat ini.', 'warn');
     if (a.verifier !== await sha256(a.salt + ':' + pin)) return show('PIN salah.');
-    if (!a.token || !(a.exp > Date.now())) return show('Login offline kedaluwarsa (lebih dari 7 hari atau sudah keluar). Sambungkan ke internet untuk masuk.', 'warn');
+    if (!a.token || !(a.exp > Date.now())) {
+      // HP online tapi server tidak menjawab → sebutkan penyebab sebenarnya, bukan "offline"
+      if (res && navigator.onLine !== false) return show('Server belum menjawab (' + (res.message || 'koneksi terputus') + '). Tekan Masuk sekali lagi — percobaan kedua biasanya lebih cepat.', 'warn');
+      return show('Login offline kedaluwarsa (lebih dari 7 hari atau sudah keluar). Sambungkan ke internet untuk masuk.', 'warn');
+    }
     App.session = { token: a.token, exp: a.exp, user: { username: a.username, nama: a.nama, role: a.role }, device: a.device, lastAuth: Date.now(), offline: true };
     await DB.set('session', App.session);
     startApp();

@@ -581,3 +581,4 @@ input[type=range] { width: 100%; accent-color: var(--maroon); }
 /* QR toko */
 .qr-prev { display: grid; place-items: center; min-height: 260px; }
 .qr-prev img { width: 100%; max-width: 360px; height: auto; border-radius: 12px; box-shadow: 0 6px 20px rgba(43, 26, 20, .15); }
+.alert-info { background: var(--paper); color: var(--text); border: 1px solid var(--border); }

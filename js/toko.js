@@ -325,7 +325,7 @@ const TBox = {
   html(p) {
     const tops = S.toppings();
     return '<div class="tbx" data-tbx="' + esc(p.ID) + '" id="tbx-' + esc(p.ID) + '">' +
-      '<div class="tbx-head"><div class="tbx-t"><b>' + esc(p.Nama) + '</b><span>Pilih ukuran box, lalu ketuk foto donat</span></div>' +
+      '<div class="tbx-head"><div class="tbx-t"><b>' + esc(p.Nama) + '</b><span>Pilih ukuran box, lalu ketuk foto donat</span><em class="tbx-need">👇 Pilih ukuran box dulu</em></div>' +
         '<div class="tbx-sizes" style="--n:' + Math.min(4, S.paketOf(p.ID).length) + '">' + S.paketOf(p.ID).map((b) => '<button class="tbx-size" data-k="' + esc(b.ID) + '"><b>Isi ' + esc(b.Isi) + '</b><span>' + rp(b.Harga_Jual) + '</span></button>').join('') + '</div>' +
         '<div class="tbx-bar"><div class="tbx-prog"><div class="tbx-pt"><b data-r="count"></b><small data-r="hint"></small></div></div>' +
         (S.open() ? '<button class="btn pri" data-r="add"></button>' : '') + '</div><div class="tray" data-r="tray" aria-label="Donat yang dipilih"></div></div>' +
@@ -375,8 +375,9 @@ const TBox = {
     if (n) paintTray(tray, n, s.seq);
     const one = $('[data-r="one"]', root); one.hidden = !n; one.textContent = s.one ? 'Batal pilih satu rasa' : 'Satu rasa untuk semua';
     $('[data-r="reset"]', root).textContent = s.edit ? 'Batal ubah' : 'Ulangi';
+    root.classList.toggle('need', !n);
     const add = $('[data-r="add"]', root);
-    if (add) { add.disabled = !(full && !(s.ucOn && !s.uc.trim())); add.classList.toggle('go', !add.disabled); add.innerHTML = (s.edit ? '' : ic('cart', 'ic-s')) + '<span>' + (s.edit ? 'Simpan' : '<span class="lg">Masukkan keranjang</span><span class="sm">Keranjang</span>') + (n ? ' · ' + rp(this.price(p) * s.qty) : '') + '</span>'; }
+    if (add) { add.disabled = !(full && !(s.ucOn && !s.uc.trim())); add.classList.toggle('go', !add.disabled); add.innerHTML = (s.edit ? '' : ic('plus', 'ic-s')) + '<span>' + (s.edit ? 'Simpan' : 'Keranjang') + (n ? ' · ' + rp(this.price(p) * s.qty) : '') + '</span>'; }
   },
   extra(root, p) {
     const el = $('[data-r="extra"]', root), s = this.get(p.ID), add = S.menu.addon;
@@ -551,6 +552,34 @@ const Kabar = {
     Nada.play('dingdong', 1);
     try { if (this.bisa()) await Notification.requestPermission(); } catch (e) { /* abaikan */ }
     document.dispatchEvent(new Event('toko:status'));
+    this.push();
+  },
+  // ---- notifikasi latar belakang (Web Push): tetap berbunyi walau Chrome di belakang / layar mati
+  b64(s) { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const r = atob(s); return Uint8Array.from(r, (c) => c.charCodeAt(0)); },
+  // data untuk Service Worker (Cache Storage bisa dibaca SW, localStorage tidak)
+  async simpan() {
+    try {
+      const list = this.aktif().map((x) => ({ id: x.id, token: x.token })), st = {};
+      list.forEach((x) => { const o = S.status[x.id]; st[x.id] = o ? o.status + '|' + o.statusBayar : ''; });
+      const c = await caches.open('push-data');
+      await c.put(new URL('__kabar', location.href).href, new Response(JSON.stringify({ gas: window.KESH_CONFIG.GAS_URL, toko: S.toko.Nama_Usaha || '', list, st })));
+    } catch (e) { /* tidak didukung */ }
+  },
+  async push() {
+    await this.simpan();
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window) || Notification.permission !== 'granted') return false;
+    const list = this.aktif(); if (!list.length || !S.menu || !S.menu.pushKunci) return false;
+    try {
+      const reg = (await navigator.serviceWorker.getRegistration('./toko')) || (await navigator.serviceWorker.ready);
+      let sub = await reg.pushManager.getSubscription();
+      if (sub && LS.get('pushKey', '') !== S.menu.pushKunci) { try { await sub.unsubscribe(); } catch (e) { /* abaikan */ } sub = null; }
+      if (!sub) { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.b64(S.menu.pushKunci) }); LS.set('pushKey', S.menu.pushKunci); }
+      const ids = list.map((x) => x.id).sort().join(','), sudah = LS.get('pushIds', '');
+      if (sudah === sub.endpoint + '#' + ids) return true;
+      const r = await call('pushPembeli', { endpoint: sub.endpoint, list: list.map((x) => ({ id: x.id, token: x.token })) }, { write: true, reqId: 'pp-' + uuid() });
+      if (r.success) LS.set('pushIds', sub.endpoint + '#' + ids);
+      return r.success;
+    } catch (e) { console.warn('push', e); return false; }
   },
   jadwal() {
     clearTimeout(this.t);
@@ -569,7 +598,7 @@ const Kabar = {
         if (old && (old.status !== o.status || (o.statusBayar === 'Lunas' && old.statusBayar !== 'Lunas'))) this.kabari(o, old);
         S.status[o.id] = o;
       });
-      LS.set('status', S.status); paintMy();
+      LS.set('status', S.status); paintMy(); this.simpan();
       document.dispatchEvent(new Event('toko:status'));
     }
     this.jadwal();
@@ -588,8 +617,8 @@ const Kabar = {
     Nada.play('dingdong', 2);
     if (navigator.vibrate) navigator.vibrate([250, 100, 250, 100, 250]);
     toast(isi[0] + ' — ' + o.id, 'ok', 5000);
-    if ('Notification' in window && Notification.permission === 'granted') {
-      const opt = { body: isi[1] + '\nKode: ' + o.id, icon: 'icons/icon-192.png', badge: 'icons/favicon-32.png', tag: 'toko-' + o.id, renotify: true, vibrate: [250, 100, 250], data: { url: 'toko.html#pesanan' } };
+    if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
+      const opt = { body: isi[1] + '\nKode: ' + o.id, icon: 'icons/icon-192.png', badge: 'icons/favicon-32.png', tag: 'toko-' + o.id, renotify: !LS.get('pushIds', ''), vibrate: [250, 100, 250], data: { url: 'toko.html#pesanan' } };
       (navigator.serviceWorker ? navigator.serviceWorker.getRegistration('./toko').then((g) => { if (!g) throw 0; return g.showNotification(isi[0], opt); }) : Promise.reject()).catch(() => { try { new Notification(isi[0], opt); } catch (e) { /* tidak didukung */ } });
     }
   }
@@ -603,6 +632,7 @@ function paintMy() {
   el.textContent = n;
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Kabar.aktif().length) Kabar.cek(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'toko-push') Kabar.cek(); });
 
 // ---------------------------------------------------------------- isi data & kirim pesanan
 function rekeningHtml(total, note) {
@@ -643,9 +673,9 @@ function openCheckout() {
       '<div class="fl">Mau diambil atau diantar?</div><div class="choice">' +
         '<button type="button" class="ch' + (!antar ? ' on' : '') + '" data-cara="Ambil">' + ic('store', 'ic-l') + '<b>Ambil di toko</b><small>Tanpa ongkir</small></button>' +
         (canAntar ? '<button type="button" class="ch' + (antar ? ' on' : '') + '" data-cara="Antar">' + ic('antar', 'ic-l') + '<b>Diantar</b><small>Ongkir dari toko</small></button>' : '') + '</div>' +
-      (antar ? '<label class="fl" for="oalamat">Alamat lengkap</label><textarea class="in" id="oalamat" rows="3" placeholder="Nama jalan, nomor rumah, RT, patokan (mis. depan masjid)">' + esc(keep.oalamat ?? me.alamat ?? '') + '</textarea>' +
-        (st.titik ? '<div class="titik-ok">' + ic('pin') + '<div class="grow"><b>Titik lokasi sudah ditandai</b><small>' + (jarakKm(st.titik) !== '' ? kmTxt(jarakKm(st.titik)) + ' dari toko' : esc(st.titik)) + '</small></div><button type="button" class="btn sm" id="ogeo">Ubah</button></div>'
-          : '<button type="button" class="btn titik-btn" id="ogeo">' + ic('pin') + '<span><b>Tandai titik lokasi di peta</b><small>Biar kurir tidak nyasar' + (gratisKm() ? ' · cek gratis ongkir' : '') + '</small></span></button>') +
+      (antar ? (st.titik ? '<div class="titik-ok">' + ic('map') + '<div class="grow"><b>Titik lokasi sudah ditandai ✓</b><small>' + (jarakKm(st.titik) !== '' ? kmTxt(jarakKm(st.titik)) + ' dari toko' : esc(st.titik)) + '</small></div><button type="button" class="btn sm" id="ogeo">Ubah</button></div>'
+          : '<button type="button" class="titik-btn" id="ogeo"><span class="tb-ic">' + ic('map', 'ic-l') + '</span><span class="tb-t"><b>Tandai titik lokasi rumahmu</b><small>Paling akurat · alamat jadi opsional' + (gratisKm() ? ' · cek gratis ongkir' : '') + '</small></span><span class="tb-go">›</span></button>') +
+        '<label class="fl" for="oalamat">Alamat lengkap' + (st.titik ? ' <small class="fl-opt">(opsional — titik sudah ditandai)</small>' : '') + '</label><textarea class="in" id="oalamat" rows="' + (st.titik ? 2 : 3) + '" placeholder="' + (st.titik ? 'Boleh dikosongkan. Tambahkan patokan bila perlu (mis. pagar hijau)' : 'Nama jalan, nomor rumah, RT, patokan (mis. depan masjid) — atau tandai titik di atas') + '">' + esc(keep.oalamat ?? me.alamat ?? '') + '</textarea>' +
         (gratisKm() ? '<div class="note ' + (gratisOk(st.titik) ? 'ok' : '') + ' sm">' + ic(gratisOk(st.titik) ? 'check' : 'antar') + '<div>' + (gratisOk(st.titik) ? '<b>Kamu dapat GRATIS ongkir!</b> Titikmu masih dalam ' + kmTxt(gratisKm()).replace('±', '') + ' dari toko.' : '<b>Gratis ongkir</b> untuk alamat sampai ' + kmTxt(gratisKm()).replace('±', '') + ' dari toko' + (num(t.Gratis_Ongkir_Min) ? ' (min. belanja ' + rp(t.Gratis_Ongkir_Min) + ')' : '') + '.' + (st.titik ? (jarakKm(st.titik) !== '' && jarakKm(st.titik) > gratisKm() ? ' Titikmu ' + kmTxt(jarakKm(st.titik)) + '.' : num(t.Gratis_Ongkir_Min) > S.sub() ? ' Tambah belanja ' + rp(num(t.Gratis_Ongkir_Min) - S.sub()) + ' lagi.' : '') : ' Tandai titik lokasi untuk cek.')) + '</div></div>' : '') +
         (gratisOk(st.titik) ? '' : '<div class="note sm">' + ic('info') + '<div>' + esc(t.Ongkir_Info || 'Ongkir dihitung toko sesuai jarak, lalu dikabari lewat WhatsApp sebelum pesanan dibuat.') + (t.Area_Antar ? '<br><b>Area antar:</b> ' + esc(t.Area_Antar) : '') + '</div></div>') : '') +
       '<div class="fl">Bayar pakai apa?</div><div class="choice">' +
@@ -679,7 +709,7 @@ function openCheckout() {
     const waD = wa.replace(/\D/g, '');
     if (nama.length < 2) return err('onama', 'Isi nama kamu dulu ya.');
     if (waD.length < 9 || waD.length > 15) return err('owa', 'Nomor WhatsApp belum benar. Contoh: 0812 3456 7890');
-    if (st.cara === 'Antar' && alamat.length < 8) return err('oalamat', 'Tulis alamat pengantaran dengan lengkap.');
+    if (st.cara === 'Antar' && alamat.length < 8 && !st.titik) return err('oalamat', 'Tandai titik lokasi di peta, atau tulis alamat pengantaran dengan lengkap.');
     S.me = { nama, wa, alamat: alamat || S.me.alamat || '', cara: st.cara, titik: st.titik || S.me.titik || '' }; LS.set('me', S.me);
     st.sending = true; draw();
     const r = await call('pesanOnline', {
@@ -768,7 +798,7 @@ function openOrders(focusId) {
     // pesanan lama yang sudah selesai > 3 hari dibuang dari daftar
     const keep = new Set(r.data.map((o) => o.id));
     S.orders = S.orders.filter((x) => keep.has(x.id) && !(['Selesai', 'Ditolak', 'Dibatalkan'].includes(S.status[x.id].status) && Date.now() - x.at > 3 * 864e5));
-    LS.set('orders', S.orders); LS.set('status', S.status); paintMy(); draw(); Kabar.jadwal();
+    LS.set('orders', S.orders); LS.set('status', S.status); paintMy(); draw(); Kabar.jadwal(); Kabar.simpan();
   };
   document.addEventListener('toko:status', onUpd);
   S.status = Object.assign(LS.get('status', {}), S.status);
@@ -813,7 +843,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEve
   if (!window.KESH_CONFIG || !window.KESH_CONFIG.GAS_URL || window.KESH_CONFIG.GAS_URL.indexOf('GANTI_') >= 0) { $('#app').innerHTML = '<div class="boot">Alamat server belum diatur.</div>'; return; }
   loadMenu();
   S.status = Object.assign(LS.get('status', {}), S.status);
-  if (Kabar.aktif().length) setTimeout(() => Kabar.cek(), 1500);       // pantau pesanan yang masih berjalan → bunyi bila ada kabar
+  if (Kabar.aktif().length) setTimeout(() => { Kabar.cek(); Kabar.push(); }, 1500);   // pantau pesanan berjalan + daftar notifikasi latar belakang
   if (location.hash === '#pesanan' && S.orders.length) setTimeout(() => openOrders(), 400);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.menu && Date.now() - (S._lastLoad || 0) > 60000) { S._lastLoad = Date.now(); loadMenu(); } });
   S._lastLoad = Date.now();

@@ -29,6 +29,34 @@ function kmText(v) { return v === '' || v === undefined || v === null ? '' : '±
 const ULANG = [['1', 'Sekali'], ['3', '3 kali'], ['terus', 'Terus sampai pesanan dibuka']];
 function itemTitle(it) { return it.qty + '× ' + it.nama + (it.isi ? ' isi ' + it.isi : '') + (it.varianNama ? ' — ' + it.varianNama : ''); }
 
+// ---------------------------------------------------------------- notifikasi latar belakang (Web Push)
+// HP tetap berbunyi saat ada pesanan baru walau Kesh/Chrome di belakang atau layar mati
+const KPush = {
+  ok: false,
+  bisa() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; },
+  b64(s) { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const r = atob(s); return Uint8Array.from(r, (c) => c.charCodeAt(0)); },
+  // alamat server + token untuk Service Worker (dibaca saat ada colekan push)
+  async simpanAkses() {
+    try { const c = await caches.open('push-data'); await c.put(new URL('__kesh-push', location.href).href, new Response(JSON.stringify({ gas: window.KESH_CONFIG.GAS_URL, token: (App.session && App.session.token) || '' }))); } catch (e) { /* tidak didukung */ }
+  },
+  async daftar(paksa) {
+    if (!this.bisa() || Notification.permission !== 'granted' || !App.session || navigator.onLine === false) return false;
+    await this.simpanAkses();
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      const k = await api('pushKunci', {}, { tries: 1 }); if (!k.success) return false;
+      if (sub && localStorage.getItem('kesh:pushKey') !== k.data.kunci) { try { await sub.unsubscribe(); } catch (e) { /* abaikan */ } sub = null; }
+      if (!sub) { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.b64(k.data.kunci) }); localStorage.setItem('kesh:pushKey', k.data.kunci); }
+      const tag = sub.endpoint + '#' + App.session.user.username, last = JSON.parse(localStorage.getItem('kesh:pushOk') || '{}');
+      if (!paksa && last.tag === tag && Date.now() - last.t < 864e5) { this.ok = true; return true; }
+      const r = await api('pushDaftar', { endpoint: sub.endpoint });
+      if (r.success) localStorage.setItem('kesh:pushOk', JSON.stringify({ tag, t: Date.now() }));
+      this.ok = !!r.success; return this.ok;
+    } catch (e) { console.warn('push', e); this.ok = false; return false; }
+  }
+};
+
 const PO = {
   st: { ver: '', baru: 0, cek: 0, aktif: 0 }, ver: '', list: null, tab: 'aktif', timer: null, loading: null,
   seen: (() => { try { return new Set(JSON.parse(localStorage.getItem('kesh:poSeen') || '[]')); } catch (e) { return new Set(); } })(),
@@ -46,6 +74,8 @@ const PO = {
     document.addEventListener('kesh:pesananDibayar', (e) => this.markPaid(e.detail));
     document.addEventListener('kesh:synced', () => { if (Object.keys(this.dibayar).length) this.load(); });
     App.hooks.po = (s) => this.onState(s);
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'kesh-push') this.ping(); });
+    KPush.daftar().then(() => { if (App.currentPage === 'pesanan') this.paintNotif(); });
   },
   async ping() {
     if (!App.session || navigator.onLine === false) return;
@@ -90,7 +120,7 @@ const PO = {
     if (navigator.vibrate) navigator.vibrate([180, 80, 180]);
     if (App.currentPage !== 'pesanan') toastAction(title + ': ' + body.split('\n')[0], 'Lihat', () => go('pesanan'));
     if (window.Notification && Notification.permission === 'granted' && (document.visibilityState !== 'visible' || App.currentPage !== 'pesanan')) {
-      const opt = { body, icon: 'icons/icon-192.png', badge: 'icons/favicon-32.png', tag: 'kesh-pesanan', renotify: true };
+      const opt = { body, icon: 'icons/icon-192.png', badge: 'icons/favicon-32.png', tag: 'kesh-pesanan', renotify: !KPush.ok };   // bila push aktif, SW sudah membunyikan
       (navigator.serviceWorker && navigator.serviceWorker.controller ? navigator.serviceWorker.ready.then((r) => r.showNotification(title, opt)) : Promise.reject()).catch(() => { try { new Notification(title, opt); } catch (e) { /* tidak didukung */ } });
     }
   },
@@ -157,9 +187,13 @@ const PO = {
   paintNotif() {
     const el = $('#ponotif'); if (!el) return;
     const can = window.Notification && Notification.permission === 'default';
-    el.innerHTML = (can ? '<div class="notice" style="margin-bottom:12px;background:var(--paper);color:var(--text)">' + icon('bell') + '<div class="grow">Nyalakan notifikasi agar HP berbunyi saat ada pesanan baru.</div><button class="btn btn-primary btn-sm" id="ponon">Nyalakan</button></div>' : '') +
-      '<div class="nada-row">' + icon('bell', 'ico-sm') + '<span class="grow"><b>Nada:</b> ' + esc(Nada.nama(this.nada())) + ' · ' + esc((ULANG.find((x) => x[0] === this.ulang()) || ULANG[1])[1].replace('Terus sampai pesanan dibuka', 'terus sampai dibuka').toLowerCase()) + '</span><button class="btn btn-outline btn-sm" id="pontes">' + icon('play', 'ico-sm') + 'Tes</button><button class="btn btn-outline btn-sm" id="ponada">' + (App.isOwner ? 'Ubah' : 'Lihat') + '</button></div>';
-    const b = $('#ponon'); if (b) b.onclick = async () => { try { await Notification.requestPermission(); } catch (e) { /* abaikan */ } Nada.play(this.nada(), 1); this.paintNotif(); };
+    const izin = window.Notification ? Notification.permission : 'x';
+    el.innerHTML = (can ? '<div class="notice" style="margin-bottom:12px;background:var(--paper);color:var(--text)">' + icon('bell') + '<div class="grow"><b>Nyalakan notifikasi</b> agar HP berbunyi saat ada pesanan baru — juga saat Kesh di latar belakang atau layar mati.</div><button class="btn btn-primary btn-sm" id="ponon">Nyalakan</button></div>'
+        : izin === 'denied' ? '<div class="notice" style="margin-bottom:12px">' + icon('info') + '<div>Notifikasi diblokir di HP ini. Buka ikon gembok/⋮ di Chrome → <b>Setelan situs → Notifikasi → Izinkan</b>, lalu muat ulang Kesh.</div></div>'
+        : izin === 'granted' && KPush.bisa() && !KPush.ok ? '<div class="notice" style="margin-bottom:12px">' + icon('info') + '<div class="grow">Notifikasi latar belakang belum aktif di HP ini.</div><button class="btn btn-outline btn-sm" id="popush">Aktifkan</button></div>' : '') +
+      '<div class="nada-row">' + icon('bell', 'ico-sm') + '<span class="grow">' + (KPush.ok ? '<span class="badge b-ok" style="margin-right:6px">Notif latar belakang aktif</span>' : '') + '<b>Nada:</b> ' + esc(Nada.nama(this.nada())) + ' · ' + esc((ULANG.find((x) => x[0] === this.ulang()) || ULANG[1])[1].replace('Terus sampai pesanan dibuka', 'terus sampai dibuka').toLowerCase()) + '</span><button class="btn btn-outline btn-sm" id="pontes">' + icon('play', 'ico-sm') + 'Tes</button><button class="btn btn-outline btn-sm" id="ponada">' + (App.isOwner ? 'Ubah' : 'Lihat') + '</button></div>';
+    const b = $('#ponon'); if (b) b.onclick = async () => { try { await Notification.requestPermission(); } catch (e) { /* abaikan */ } Nada.play(this.nada(), 1); await KPush.daftar(true); this.paintNotif(); };
+    const pp = $('#popush'); if (pp) pp.onclick = () => busy(pp, async () => { const ok = await KPush.daftar(true); toast(ok ? 'Notifikasi latar belakang aktif ✓' : 'Belum berhasil. Pastikan online & Chrome versi terbaru.', ok ? 'ok' : 'warn', 3500); this.paintNotif(); });
     $('#pontes').onclick = () => Nada.play(this.nada(), 1);
     $('#ponada').onclick = () => this.nadaPicker();
   },
@@ -197,7 +231,7 @@ const PO = {
     const items = (o.Items || []).map(itemTitle);
     return '<div class="card po-card' + (o.Status === 'Baru' ? ' is-new' : '') + '" data-po="' + esc(o.ID) + '" role="button" tabindex="0">' +
       '<div class="row between"><div class="row" style="gap:8px"><b class="po-name">' + esc(o.Nama) + '</b><span class="badge ' + PO_BADGE[o.Status] + '">' + PO_LABEL[o.Status] + (o._lokal ? ' (menunggu kirim)' : '') + '</span></div><span class="small muted">' + agoText(o.Waktu) + '</span></div>' +
-      '<div class="po-meta">' + (o.Cara === 'Antar' ? icon('antar', 'ico-sm') + '<span>Diantar' + (kmText(o.Jarak_Km) ? ' ' + kmText(o.Jarak_Km) : '') + ' · ' + esc(String(o.Alamat || '').slice(0, 60)) + '</span>' + (o.Gratis_Ongkir === 'Y' ? '<span class="badge b-ok">Gratis ongkir</span>' : '') : icon('store', 'ico-sm') + '<span>Ambil di toko</span>') + '</div>' +
+      '<div class="po-meta">' + (o.Cara === 'Antar' ? icon('antar', 'ico-sm') + '<span>Diantar' + (kmText(o.Jarak_Km) ? ' ' + kmText(o.Jarak_Km) : '') + ' · ' + (String(o.Alamat || '').trim() ? esc(String(o.Alamat).slice(0, 60)) : 'ke titik lokasi') + '</span>' + (o.Gratis_Ongkir === 'Y' ? '<span class="badge b-ok">Gratis ongkir</span>' : '') : icon('store', 'ico-sm') + '<span>Ambil di toko</span>') + '</div>' +
       '<div class="po-items">' + esc(items.slice(0, 3).join(' · ')) + (items.length > 3 ? ' <span class="muted">+' + (items.length - 3) + ' lagi</span>' : '') + '</div>' +
       '<div class="row between" style="margin-top:10px;gap:8px;flex-wrap:wrap"><div class="row wrap" style="gap:6px"><b class="num">' + rp(o.Total) + '</b>' + (num(o.Ongkir) ? '<span class="small muted">(ongkir ' + rp(o.Ongkir) + ')</span>' : (o.Cara === 'Antar' && o.Status === 'Baru' && o.Gratis_Ongkir !== 'Y' ? '<span class="small muted">+ ongkir</span>' : '')) + this.payBadge(o) + '</div>' +
       '<div class="row" style="gap:6px"><span class="small muted">' + esc(o.ID) + '</span><button class="icon-btn" data-wa="' + esc(o.WA) + '" data-id="' + esc(o.ID) + '" aria-label="Chat WhatsApp">' + icon('wa') + '</button></div></div></div>';
@@ -231,7 +265,7 @@ const PO = {
       cls: 'wide po-detail', title: o.ID,
       body: '<div class="row wrap" style="gap:8px;margin-bottom:10px"><span class="badge ' + PO_BADGE[o.Status] + '">' + PO_LABEL[o.Status] + '</span>' + this.payBadge(o) + '<span class="small muted">' + fmtTglPanjang(o.Waktu) + ' ' + fmtJam(o.Waktu) + '</span></div>' +
         '<div class="po-who"><div class="grow"><b style="font-size:18px">' + esc(o.Nama) + '</b><div class="small muted">+' + esc(o.WA) + '</div></div><button class="btn btn-outline btn-sm" id="dwa">' + icon('wa', 'ico-sm') + 'Chat</button></div>' +
-        (o.Cara === 'Antar' ? '<div class="notice" style="background:var(--paper);color:var(--text);margin-top:10px">' + icon('antar') + '<div class="grow"><b>Diantar</b>' + (kmText(o.Jarak_Km) ? ' <span class="small muted">' + kmText(o.Jarak_Km) + ' dari toko (garis lurus)</span>' : '') + (o.Gratis_Ongkir === 'Y' ? ' <span class="badge b-ok">Gratis ongkir</span>' : '') + '<div style="white-space:pre-wrap">' + linkify(o.Alamat) + '</div>' +
+        (o.Cara === 'Antar' ? '<div class="notice" style="background:var(--paper);color:var(--text);margin-top:10px">' + icon('antar') + '<div class="grow"><b>Diantar</b>' + (kmText(o.Jarak_Km) ? ' <span class="small muted">' + kmText(o.Jarak_Km) + ' dari toko (garis lurus)</span>' : '') + (o.Gratis_Ongkir === 'Y' ? ' <span class="badge b-ok">Gratis ongkir</span>' : '') + '<div style="white-space:pre-wrap">' + (String(o.Alamat || '').trim() ? linkify(o.Alamat) : '<span class="muted">Alamat tidak ditulis — antar ke titik lokasi di bawah.</span>') + '</div>' +
           (o.Titik ? '<a class="btn btn-outline btn-sm" style="margin-top:8px" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o.Titik) + '" target="_blank" rel="noopener">' + icon('map', 'ico-sm') + 'Buka titik lokasi di Maps</a>' : '') + '</div></div>' : '<div class="notice" style="background:var(--paper);color:var(--text);margin-top:10px">' + icon('store') + '<div><b>Ambil di toko</b></div></div>') +
         (o.Catatan ? '<div class="notice" style="margin-top:10px">' + icon('info') + '<div><b>Catatan pembeli:</b> ' + esc(o.Catatan) + '</div></div>' : '') +
         '<div style="margin-top:12px">' + (o.Items || []).map((it) => '<div class="cart-item"><div class="ln"><div class="grow"><b>' + esc(itemTitle(it)) + '</b>' + poThumbs(it) + (it.toppingText ? '<div class="sub">' + esc(it.toppingText) + '</div>' : '') + (it.opsiText ? '<div class="sub">' + esc(it.opsiText) + '</div>' : '') + (it.ucapan ? '<span class="ucap">Ucapan: ' + esc(it.ucapan) + ' (' + it.keping + ' keping)</span>' : '') + '</div><b>' + rp(it.subtotal) + '</b></div></div>').join('') + '</div>' +

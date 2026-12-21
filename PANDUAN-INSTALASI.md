@@ -120,6 +120,16 @@ Di Kesh, pesanan itu menampilkan jarak dari toko dan tombol **Buka titik lokasi 
 - Pilihan ini berlaku di semua HP kasir.
 - Agar nyaring: besarkan **volume media** HP, matikan mode senyap, dan biarkan Kesh tetap terbuka (boleh di latar belakang).
 
+**Notifikasi saat Kesh/Chrome di latar belakang (Web Push).** Mulai v1.12, server mengirim notifikasi langsung ke HP. HP tetap berbunyi walau Kesh atau toko online tidak sedang dibuka, Chrome di latar belakang, atau layar mati.
+- **HP kasir:** buka **Pesanan → Nyalakan** sekali di setiap HP. Bila sudah aktif, muncul label *Notif latar belakang aktif*.
+- **Pembeli:** cukup menekan **Nyalakan** di halaman *Pesanan saya*. Biasanya izin juga diminta otomatis setelah pesanan terkirim.
+- Saat aplikasi terbuka, yang berbunyi adalah nada pilihan Anda. Saat di latar belakang, yang berbunyi adalah **nada notifikasi Chrome** di HP. Atur nadanya di **Setelan HP → Aplikasi → Chrome → Notifikasi**.
+- Agar tidak terlambat:
+  - Izinkan notifikasi Chrome.
+  - Matikan **mode hemat baterai** untuk Chrome (Setelan → Aplikasi → Chrome → Baterai → *Tidak dibatasi*).
+  - Jangan aktifkan mode Jangan Ganggu.
+- Notifikasi latar belakang tidak berjalan di **mode Samaran (incognito)**. Di iPhone, notifikasi latar belakang hanya berjalan bila Kesh dipasang ke Layar Utama (iOS 16.4 ke atas).
+
 **Notifikasi untuk pembeli.** Halaman toko memantau pesanan yang masih berjalan. Saat pesanan **disiapkan**, **diantar/siap diambil**, **selesai**, atau pembayaran **diterima**, HP pembeli berbunyi dan muncul pemberitahuan.
 - Pembeli menekan **Nyalakan** di halaman *Pesanan saya* agar notifikasi juga muncul di bilah HP.
 - Notifikasi bekerja selama halaman toko masih terbuka di browser (boleh di latar belakang).
@@ -199,3 +209,11 @@ Selama penjualan belum 7 hari, mode **Otomatis** memakai angka yang diisi sendir
 - **Ikon aplikasi** adalah ikon Kesh. Logo usaha yang diunggah tampil di dalam aplikasi, struk, dan laporan.
 - **iPhone tidak mendukung Web Bluetooth**, jadi gunakan Android untuk mencetak langsung ke printer Bluetooth.
 - **Cek kecepatan:** ketik `Perf.table()` di Console Chrome untuk melihat waktu tiap panggilan server.
+
+
+## Login lambat atau gagal padahal online
+
+- **Penyebab umum.** Server Apps Script "tidur" bila lama tidak dipakai, sehingga permintaan pertama perlu beberapa detik untuk bangun. Mulai v1.12.1, trigger 5 menit (`flushLogs`) menjaga data menu dan owner selalu siap di cache, jadi login hanya membaca 2 sheet.
+- **Pastikan trigger aktif.** Buka Apps Script → **Pemicu (ikon jam)**. Harus ada `flushLogs` (tiap 5 menit). Bila tidak ada, jalankan fungsi `setupKesh` **hanya** pada pemasangan baru, atau tambahkan trigger `flushLogs` secara manual: *Time-driven → Minutes timer → Every 5 minutes*.
+- **Lihat penyebab pastinya.** Buka Apps Script → **Eksekusi**. Cari baris `doPost` yang gagal atau berdurasi lama, lalu klik untuk melihat pesan errornya. Sheet *Log_Aktivitas* juga mencatat `SLOW` untuk permintaan yang lebih dari beberapa detik.
+- **Pesan di layar login** kini menyebut penyebab sebenarnya (mis. *Server terlalu lama merespons* atau *Server membalas HTTP …*), tidak lagi selalu "Login offline kedaluwarsa".

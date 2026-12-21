@@ -370,5 +370,34 @@ body.noscroll .toasts { bottom: auto; top: calc(14px + env(safe-area-inset-top, 
   .tbx-bar .tbx-pt b { white-space: nowrap; }
   .tbx-bar .btn.go:not(:disabled) { font-size: 15px; padding: 0 12px; animation-name: goPulseSm; }
 }
-@media (max-width: 400px) { .tbx-bar .btn .ic-s { display: none; } }
+.tbx-bar .btn .ic-s { width: 15px; height: 15px; stroke-width: 3; } .tbx-bar .btn { gap: 4px; }
 @keyframes goPulseSm { 0%, 100% { box-shadow: 0 6px 18px rgba(30, 123, 58, .38), 0 0 0 0 rgba(52, 168, 83, .6); } 50% { box-shadow: 0 8px 22px rgba(30, 123, 58, .45), 0 0 0 9px rgba(52, 168, 83, 0); } }
+
+/* ===================== v1.12 ===================== */
+/* kartu ukuran box: lebih tegas + berkedip lembut sampai dipilih */
+.tbx-size { background: #fff; border: 2px solid var(--caramel); box-shadow: 0 3px 0 #E6CFA6, 0 6px 14px rgba(74, 24, 32, .10); min-height: 58px; transition: transform .1s; }
+.tbx-size:active { transform: translateY(2px); box-shadow: 0 1px 0 #E6CFA6; }
+.tbx-size b { font-size: 18px; color: var(--maroon); } .tbx-size span { font-size: 13px; font-weight: 700; color: #8A4B12; }
+.tbx-size.on { box-shadow: 0 3px 0 var(--maroon-d), 0 6px 16px rgba(74, 24, 32, .3); }
+.tbx-size.on b { color: #fff; }
+.tbx.need .tbx-size { animation: sizeCall 1.5s ease-in-out infinite; }
+.tbx.need .tbx-size:nth-child(2) { animation-delay: .15s; } .tbx.need .tbx-size:nth-child(3) { animation-delay: .3s; } .tbx.need .tbx-size:nth-child(4) { animation-delay: .45s; }
+@keyframes sizeCall { 50% { border-color: #E07B1A; background: #FFF4E3; box-shadow: 0 0 0 5px rgba(224, 123, 26, .25), 0 3px 0 #E6CFA6, 0 8px 18px rgba(224, 123, 26, .25); } }
+.tbx-need { display: none; font-style: normal; font-weight: 800; font-size: 13px; color: #fff; background: #E07B1A; padding: 3px 10px; border-radius: 99px; }
+.tbx.need .tbx-need { display: inline-block; }
+.tbx.need .tbx-t span { display: none; }
+@media (max-width: 400px) { .tbx-size b { font-size: 16px; } .tbx-size span { font-size: 12px; } }
+@media (prefers-reduced-motion: reduce) { .tbx.need .tbx-size { animation: none; } }
+
+/* tombol tandai titik lokasi: besar & mencolok */
+.titik-btn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; margin: 6px 0 4px; padding: 10px 14px; border: 0; border-radius: 16px; text-align: left; color: #fff; background: linear-gradient(135deg, #E8582E, #C0392B); box-shadow: 0 6px 18px rgba(192, 57, 43, .35); animation: titikCall 1.6s ease-in-out infinite; }
+.titik-btn .tb-ic { width: 46px; height: 46px; flex: none; border-radius: 50%; background: rgba(255, 255, 255, .2); display: grid; place-items: center; }
+.titik-btn .tb-ic .ic-l { width: 28px; height: 28px; color: #fff; }
+.titik-btn .tb-t { flex: 1; min-width: 0; } .titik-btn b { display: block; font-size: 17px; line-height: 1.25; }
+.titik-btn small { display: block; font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, .92); margin-top: 2px; }
+.titik-btn .tb-go { font-size: 30px; line-height: 1; opacity: .9; }
+@keyframes titikCall { 0%, 100% { box-shadow: 0 6px 18px rgba(192, 57, 43, .35), 0 0 0 0 rgba(232, 88, 46, .5); } 50% { box-shadow: 0 6px 18px rgba(192, 57, 43, .35), 0 0 0 9px rgba(232, 88, 46, 0); } }
+@media (prefers-reduced-motion: reduce) { .titik-btn { animation: none; } }
+.titik-ok { margin: 6px 0 4px; } .titik-ok .ic { color: #C0392B; }
+.fl small.fl-opt { font-weight: 500; color: var(--ok); }
+.fl small.fl-opt { display: block; border: 0; background: none; padding: 0; margin: 2px 0 0; border-radius: 0; font-size: 13px; }
