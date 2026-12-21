@@ -122,7 +122,8 @@ const PO = {
     const title = baru.length ? (baru.length === 1 ? 'Pesanan online baru' : baru.length + ' pesanan online baru') : 'Bukti bayar masuk';
     const body = baru.length ? baru.map((o) => o.Nama + ' · ' + rp(o.Total) + ' · ' + (o.Cara === 'Antar' ? 'diantar' : 'ambil')).join('\n') : cek.map((o) => o.ID + ' · ' + o.Nama).join('\n');
     // APK di latar belakang: notifikasi Android (Firebase) yang berbunyi — jangan dobel
-    const apkLatar = window.KApk && KApk.aktif() && KApk.siap() && document.visibilityState !== 'visible';
+    // APK: pesanan selalu dibunyikan Android dengan nada HP (juga saat Kesh terbuka) — nada Kesh tidak dipakai
+    const apkLatar = window.KApk && KApk.aktif() && KApk.siap();
     if (!apkLatar) this.beep();
     if (navigator.vibrate && !apkLatar) navigator.vibrate([180, 80, 180]);
     if (App.currentPage !== 'pesanan') toastAction(title + ': ' + body.split('\n')[0], 'Lihat', () => go('pesanan'));
@@ -153,13 +154,14 @@ const PO = {
   stopRing() { clearInterval(this._ring); this._ring = null; },
   nadaPicker() {
     let pilih = this.nada(), ul = this.ulang();
-    const owner = App.isOwner;
+    const owner = App.isOwner, apk = window.KApk && KApk.aktif();   // APK: nada diambil dari HP, di sini hanya cara mengulang
     const m = Modal.open({
-      title: 'Nada dering pesanan',
-      body: '<div class="hint" style="margin:0 0 10px">Ketuk ▶ untuk mendengar. Berlaku di semua HP kasir.</div><div class="nada-list" role="radiogroup">' +
-        Nada.LIST.map(([id, nm]) => '<div class="nada-it' + (id === pilih ? ' on' : '') + '" data-n="' + id + '" role="radio" aria-checked="' + (id === pilih) + '" tabindex="0"><span class="nada-r"></span><b class="grow">' + esc(nm) + '</b><button class="icon-btn" data-play="' + id + '" aria-label="Dengar ' + esc(nm) + '">' + icon('play') + '</button></div>').join('') + '</div>' +
+      title: apk ? 'Ulangi bunyi pesanan' : 'Nada dering pesanan',
+      body: (apk ? '<div class="hint" style="margin:0 0 4px">Nada dering dipilih di masing-masing HP (Pesanan → Ganti nada). Pengaturan ini berlaku di semua HP kasir.</div>' :
+        '<div class="hint" style="margin:0 0 10px">Ketuk ▶ untuk mendengar. Berlaku di semua HP kasir.</div><div class="nada-list" role="radiogroup">' +
+        Nada.LIST.map(([id, nm]) => '<div class="nada-it' + (id === pilih ? ' on' : '') + '" data-n="' + id + '" role="radio" aria-checked="' + (id === pilih) + '" tabindex="0"><span class="nada-r"></span><b class="grow">' + esc(nm) + '</b><button class="icon-btn" data-play="' + id + '" aria-label="Dengar ' + esc(nm) + '">' + icon('play') + '</button></div>').join('') + '</div>') +
         '<div class="field" style="margin-top:14px"><label>Ulangi bunyi</label><div class="pills wrap" id="nul">' + ULANG.map(([k, l]) => '<button class="pill' + (k === ul ? ' active' : '') + '" data-u="' + k + '">' + l + '</button>').join('') + '</div></div>' +
-        '<div class="notice" style="margin-top:12px">' + icon('info') + '<div>Agar nyaring: besarkan <b>volume media</b> HP, matikan mode senyap, dan biarkan Kesh tetap terbuka (boleh di latar belakang).</div></div>',
+        (apk ? '' : '<div class="notice" style="margin-top:12px">' + icon('info') + '<div>Agar nyaring: besarkan <b>volume media</b> HP, matikan mode senyap, dan biarkan Kesh tetap terbuka (boleh di latar belakang).</div></div>'),
       foot: '<button class="btn btn-outline" data-close>' + (owner ? 'Batal' : 'Tutup') + '</button>' + (owner ? '<button class="btn btn-primary grow" id="nsave" data-busy=" Menyimpan…">Simpan</button>' : '')
     });
     const paintSel = () => { $$('.nada-it', m).forEach((r) => { const on = r.dataset.n === pilih; r.classList.toggle('on', on); r.setAttribute('aria-checked', on); }); $$('#nul [data-u]', m).forEach((b) => b.classList.toggle('active', b.dataset.u === ul)); };

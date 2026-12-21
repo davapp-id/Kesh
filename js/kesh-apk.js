@@ -25,7 +25,8 @@ const KApk = {
     document.documentElement.classList.add('apk-kesh');
     Apk.info().then((i) => { if (i && i.urlPembaruan) { this.situs = i.urlPembaruan; try { localStorage.setItem('kesh:situs', this.situs); } catch (e) { /* abaikan */ } } });
     const P = this.p();
-    P.addListener('pesan', (d) => this.onPesan(d));
+    // Sengaja TIDAK mendengarkan event "pesan": pesanan baru selalu dibunyikan Android dengan nada HP,
+    // juga saat Kesh sedang terbuka (nada sintesis Kesh tidak dipakai di APK).
     P.addListener('buka', (d) => this.onBuka(d));
     P.addListener('token', () => this.daftar(true));
     this.shim();
@@ -35,8 +36,13 @@ const KApk = {
     this.diam();
     this.status();
   },
+  NADA_HP: { uriHp: 'content://settings/system/ringtone', judulHp: 'Nada dering bawaan HP' },
   async status() {
     try { this.st = await this.p().status(); } catch (e) { this.st = null; }
+    // APK hanya memakai nada dari HP: belum pernah memilih → nada dering bawaan HP
+    if (this.st && (this.st.sumber !== 'hp' || !this.st.uriHp)) {
+      try { this.st = await this.p().setel(Object.assign({ sumber: 'hp' }, this.st.uriHp ? {} : this.NADA_HP)); } catch (e) { /* abaikan */ }
+    }
     return this.st;
   },
   diam() { try { this.p().hentikan().catch(() => {}); } catch (e) { /* abaikan */ } },
@@ -48,6 +54,7 @@ const KApk = {
     this.diam();
     if (!App.session) { this.bukaNanti = true; return; }
     if (!d || d.buka !== 'kasir') go('pesanan');
+    if (typeof PO !== 'undefined') PO.load();
   },
 
   // ---------------------------------------------------------------- daftar token ke server
@@ -195,11 +202,11 @@ const KApk = {
   },
   // baris di halaman Pesanan (menggantikan baris notifikasi browser)
   barisPesanan() {
-    const s = this.st || {}, nada = s.sumber === 'hp' && s.uriHp ? (s.judulHp || 'Nada HP') : Nada.nama(PO.nada());
+    const s = this.st || {}, nada = s.judulHp || 'Nada dering bawaan HP';
     return (this.siap() ? '' : '<div class="notice" style="margin-bottom:12px;background:var(--paper);color:var(--text)">' + icon('bell') + '<div class="grow"><b>Notifikasi Android:</b> ' + esc(this.ringkas()) + '</div><button class="btn btn-primary btn-sm" id="apkatur">Atur</button></div>') +
       '<div class="nada-row">' + icon('bell', 'ico-sm') + '<span class="grow">' + (this.siap() ? '<span class="badge b-ok" style="margin-right:6px">Notif Android aktif</span>' : '') + '<b>Nada:</b> ' + esc(nada) +
       (s.senyap ? ' · bunyi walau senyap' : '') + ' · ' + esc((ULANG.find((x) => x[0] === PO.ulang()) || ULANG[1])[1].replace('Terus sampai pesanan dibuka', 'terus sampai dibuka').toLowerCase()) + '</span>' +
-      '<button class="btn btn-outline btn-sm" id="pontes">' + icon('play', 'ico-sm') + 'Tes</button>' + (App.isOwner ? '<button class="btn btn-outline btn-sm" id="ponada">Nada Kesh</button>' : '') + '<button class="btn btn-outline btn-sm" id="apknada">Atur HP</button></div>';
+      '<button class="btn btn-outline btn-sm" id="pontes">' + icon('play', 'ico-sm') + 'Tes</button>' + (App.isOwner ? '<button class="btn btn-outline btn-sm" id="ponada">Ulangi bunyi</button>' : '') + '<button class="btn btn-outline btn-sm" id="apknada">Ganti nada</button></div>';
   },
   bindPesanan() {
     const on = (id, fn) => { const b = $('#' + id); if (b) b.onclick = fn; };
@@ -220,7 +227,6 @@ const KApk = {
     const paint = () => {
       const s = this.st || {}, box = $('#apkbox', m); if (!box) return;
       const baris = (ok, judul, ket, tombol) => '<div class="li" style="align-items:flex-start"><span class="badge ' + (ok ? 'b-ok' : 'b-warn') + '" style="min-width:28px;justify-content:center">' + (ok ? '✓' : '!') + '</span><div class="grow"><div class="t">' + judul + '</div>' + (ket ? '<div class="s">' + ket + '</div>' : '') + '</div>' + (tombol || '') + '</div>';
-      const pakaiHp = s.sumber === 'hp' && s.uriHp;
       box.innerHTML = '<div class="list">' +
         baris(!!s.firebase, 'Firebase di aplikasi', s.firebase ? 'Terpasang' : 'APK ini dibangun tanpa <b>google-services.json</b>. Lihat panduan bagian Firebase, lalu bangun ulang APK.') +
         baris(s.izin && s.notifAktif, 'Izin notifikasi', s.izin && s.notifAktif ? 'Diizinkan' : 'Belum diizinkan', '<button class="btn btn-outline btn-sm" id="apkizin">Izinkan</button>') +
@@ -229,10 +235,8 @@ const KApk = {
         baris(this.serverFb !== false, 'Kunci Firebase di server', this.serverFb === false ? 'Owner belum memasangnya: <b>Akun → Notifikasi Android</b>' : this.serverFb ? 'Terpasang' : 'Belum diperiksa') +
         baris(!!s.baterai, 'Bebas dari hemat baterai', s.baterai ? 'Kesh boleh berjalan di latar belakang' : 'Disarankan: agar notifikasi tidak telat saat layar mati', s.baterai ? '' : '<button class="btn btn-outline btn-sm" data-set="baterai">Atur</button>') +
         '</div>' +
-        '<div class="field" style="margin-top:14px"><span class="flabel">Nada dering di HP ini</span><div class="nada-list" role="radiogroup">' +
-          '<div class="nada-it' + (!pakaiHp ? ' on' : '') + '" data-src="app" role="radio" aria-checked="' + !pakaiHp + '" tabindex="0"><span class="nada-r"></span><div class="grow"><b>Nada Kesh: ' + esc(Nada.nama(PO.nada())) + '</b><div class="s muted small">Dipilih Owner di halaman Pesanan → Ubah</div></div></div>' +
-          '<div class="nada-it' + (pakaiHp ? ' on' : '') + '" data-src="hp" role="radio" aria-checked="' + !!pakaiHp + '" tabindex="0"><span class="nada-r"></span><div class="grow"><b>Nada dari HP' + (s.uriHp ? ': ' + esc(s.judulHp || 'Nada HP') : '') + '</b><div class="s muted small">Pilih dari nada dering/notifikasi/alarm bawaan HP</div></div><button class="btn btn-outline btn-sm" id="apkpilih">Pilih…</button></div>' +
-        '</div></div>' +
+        '<div class="field" style="margin-top:14px"><span class="flabel">Nada dering pesanan di HP ini</span>' +
+          '<div class="nada-row">' + icon('bell', 'ico-sm') + '<span class="grow"><b>' + esc(s.judulHp || 'Nada dering bawaan HP') + '</b><br><span class="muted small">Pilih dari nada dering, notifikasi, atau alarm yang ada di HP</span></span><button class="btn btn-primary btn-sm" id="apkpilih">Ganti nada…</button></div></div>' +
         '<label class="row" style="margin-top:12px;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="apksenyap"' + (s.senyap ? ' checked' : '') + ' style="width:22px;height:22px;margin-top:2px"><span><b>Tetap berbunyi walau HP mode senyap/getar</b><br><span class="muted small">Memakai volume <b>alarm</b> HP. Matikan bila ingin ikut mode senyap.</span></span></label>' +
         '<div class="row wrap" style="margin-top:14px"><button class="btn btn-outline btn-sm" id="apkuji">' + icon('play', 'ico-sm') + 'Tes sekarang</button><button class="btn btn-primary btn-sm" id="apkujisv" data-busy=" Menunggu 10 detik…">' + icon('bell', 'ico-sm') + 'Tes dari server</button><button class="btn btn-ghost btn-sm" data-set="notif">Setelan notifikasi HP</button></div>' +
         '<div class="hint" style="margin-top:6px"><b>Tes dari server</b>: tekan, lalu segera kunci layar HP. Dalam ±10 detik HP harus berbunyi — tandanya notifikasi pesanan sudah benar-benar jalan.</div>' +
@@ -245,11 +249,6 @@ const KApk = {
       on('apkizin', async () => { try { this.st = await this.p().izin(); } catch (e) { /* abaikan */ } if (!(this.st && this.st.izin && this.st.notifAktif)) await this.p().bukaSetelan({ jenis: 'notif' }).catch(() => {}); paint(); });
       on('apkdaftar', (e) => busy(e.currentTarget, async () => { const ok = await this.daftar(true); toast(ok ? 'HP ini terdaftar ✓' : this.err, ok ? 'ok' : 'error', 4000); paint(); PO.paintNotif(); }));
       $$('[data-set]', m).forEach((b) => b.onclick = () => this.p().bukaSetelan({ jenis: b.dataset.set }).catch((e) => toast(e.message, 'error')));
-      $$('[data-src]', m).forEach((r) => r.onclick = async (e) => {
-        if (e.target.closest('#apkpilih')) return;
-        if (r.dataset.src === 'hp' && !(this.st && this.st.uriHp)) return pilihHp();
-        setel({ sumber: r.dataset.src });
-      });
       const pilihHp = async () => {
         try { const r = await this.p().pilihNadaHp(); await setel({ sumber: 'hp', uriHp: r.uri, judulHp: r.judul }); toast('Nada "' + r.judul + '" dipakai ✓'); }
         catch (e) { if (!/batal/.test(String(e && e.message))) toast((e && e.message) || 'Gagal', 'error'); }
@@ -271,7 +270,8 @@ const KApk = {
   // ---------------------------------------------------------------- menu Akun
   secHp(sec) {
     if (!this.aktif()) return '';
-    return sec('Notifikasi Android', '<div class="row wrap"><span class="badge ' + (this.siap() ? 'b-ok' : 'b-warn') + '">' + esc(this.ringkas()) + '</span><span class="grow"></span><button class="btn btn-primary btn-sm" id="apkakun">' + icon('bell', 'ico-sm') + 'Atur notifikasi & nada</button></div>');
+    return sec('Notifikasi Android', '<div class="row wrap"><span class="badge ' + (this.siap() ? 'b-ok' : 'b-warn') + '">' + esc(this.ringkas()) + '</span><span class="grow"></span><button class="btn btn-primary btn-sm" id="apkakun">' + icon('bell', 'ico-sm') + 'Atur notifikasi & nada</button></div>' +
+      '<div class="row wrap" style="margin-top:12px"><span class="muted small grow">Tampilan Kesh v' + esc(window.KESH_CONFIG.APP_VERSION) + ' — pembaruan diambil otomatis dari situs.</span><button class="btn btn-outline btn-sm" id="apkcek" data-busy=" Memeriksa…">' + icon('refresh', 'ico-sm') + 'Periksa pembaruan</button></div>');
   },
   secServer(sec) {
     return sec('Notifikasi Android (Firebase)', '<div id="fcmbox"><span class="spin" style="color:var(--maroon)"></span></div>');
@@ -309,6 +309,14 @@ const KApk = {
   },
   bindAkun() {
     const b = $('#apkakun'); if (b) b.onclick = () => this.pengaturan();
+    const c = $('#apkcek'); if (c) c.onclick = () => busy(c, async () => {
+      const r = await Apk.cekPembaruan(true);
+      if (!r) return toast('Tidak bisa memeriksa. Pastikan HP online.', 'warn');
+      if (r.gagal) return toast('Gagal mengunduh pembaruan. Coba lagi sebentar.', 'error');
+      if (r.terbaru) return toast('Sudah versi terbaru (v' + r.versi + ').', 'ok');
+      toast('Versi ' + r.siap + ' terunduh — memuat ulang…', 'ok');
+      setTimeout(() => Apk.pakaiSekarang(), 800);
+    });
     if ($('#fcmbox')) this.paintServer();
   }
 };

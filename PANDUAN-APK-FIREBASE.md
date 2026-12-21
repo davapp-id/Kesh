@@ -6,9 +6,9 @@ Panduan ini untuk pemula. Ikuti langkahnya berurutan, satu per satu. Tidak perlu
 
 - **Kesh menjadi aplikasi Android (APK).** Ikonnya ada di layar HP, terbuka seperti aplikasi biasa.
 - **HP kasir berbunyi saat ada pesanan online baru atau bukti bayar masuk.** Bunyinya tetap keluar walau Kesh tertutup, layar mati, atau HP terkunci.
-- **Nada bisa dipilih.** Pakai nada Kesh (dipilih Owner) atau nada dering bawaan HP.
+- **Nada dering dari HP.** Awalnya memakai nada dering bawaan HP; bisa diganti dengan nada dering/notifikasi/alarm lain yang ada di HP.
 - **Bisa tetap berbunyi walau HP mode senyap/getar.** Bunyi memakai volume alarm HP.
-- **Bisa berbunyi terus sampai notifikasi diketuk.** Atur di halaman **Pesanan → Nada Kesh → Ulangi bunyi: Terus sampai pesanan dibuka**.
+- **Bisa berbunyi terus sampai notifikasi diketuk.** Atur di halaman **Pesanan → Ulangi bunyi → Terus sampai pesanan dibuka**.
 - **Tampilan ikut terbarui sendiri.** Setiap kali Anda memperbarui Kesh seperti biasa (git push), aplikasi di HP mengambil versi baru tanpa perlu memasang APK lagi.
 
 Kesh versi web (Chrome) tetap jalan seperti biasa. Pembeli tetap memesan lewat link toko di browser.
@@ -200,7 +200,7 @@ Ganti `USERNAME` dengan username GitHub Anda. Bila nama repo bukan `kesh`, ganti
 
 ## Langkah 7 — Atur HP (sekali saja per HP)
 
-1. Di aplikasi Kesh, buka **Pesanan**. Ketuk **Atur HP** (atau **Atur** pada kotak kuning).
+1. Di aplikasi Kesh, buka **Pesanan**. Ketuk **Ganti nada** (atau **Atur** pada kotak kuning).
 2. Semua baris berikut harus bertanda ✓:
 
 | Baris | Bila belum ✓ |
@@ -212,9 +212,7 @@ Ganti `USERNAME` dengan username GitHub Anda. Bila nama repo bukan `kesh`, ganti
 | Kunci Firebase di server | Owner belum menyelesaikan **Langkah 4**. |
 | Bebas dari hemat baterai | Ketuk **Atur** → **Izinkan**. |
 
-3. **Nada dering di HP ini:**
-   - **Nada Kesh** — nada pilihan Owner (Ding-dong, Kaching, Telepon, Alarm, Marimba, Bip).
-   - **Nada dari HP** — ketuk **Pilih…**, pilih nada dering/notifikasi/alarm bawaan HP, ketuk **OK**.
+3. **Nada dering pesanan:** awalnya **Nada dering bawaan HP**. Untuk mengganti, ketuk **Ganti nada…**, pilih nada dering/notifikasi/alarm yang ada di HP, lalu ketuk **OK**. Setiap HP kasir boleh memilih nadanya sendiri.
 4. **Tetap berbunyi walau HP mode senyap/getar** — biarkan tercentang agar kasir tidak melewatkan pesanan. Bunyi memakai **volume alarm**, jadi pastikan volume alarm HP tidak nol.
 5. **Pengaturan merek HP** (penting agar tidak telat saat layar mati). Kotak paling bawah menampilkan petunjuk sesuai merek HP Anda. Ringkasnya:
 
@@ -226,7 +224,7 @@ Ganti `USERNAME` dengan username GitHub Anda. Bila nama repo bukan `kesh`, ganti
 | Samsung | Setelan → Aplikasi → Kesh → Baterai → **Tidak dibatasi** |
 | Lainnya | Setelan → Aplikasi → Kesh → Baterai → **Tidak dibatasi** |
 
-**Untuk Owner — pilih nada & cara mengulang (berlaku di semua HP kasir):** Pesanan → **Nada Kesh** → pilih nada → **Ulangi bunyi**:
+**Untuk Owner — cara mengulang bunyi (berlaku di semua HP kasir):** Pesanan → **Ulangi bunyi**:
 
 - **Sekali**, atau **3 kali**: bunyi satu putaran.
 - **Terus sampai pesanan dibuka**: berdering terus sampai notifikasi diketuk atau digeser.
@@ -237,7 +235,7 @@ Lalu ketuk **Simpan**.
 
 ## Langkah 8 — Tes
 
-1. Di **Pesanan → Atur HP**, ketuk **Tes sekarang**. HP harus langsung berbunyi. Geser notifikasinya untuk menghentikan bunyi.
+1. Di **Pesanan → Ganti nada**, ketuk **Tes sekarang**. HP harus langsung berbunyi. Geser notifikasinya untuk menghentikan bunyi.
 2. Ketuk **Tes dari server**, lalu **segera kunci layar HP**. Dalam ±10 detik HP harus berbunyi.
    - Ini tes yang paling penting: berarti jalur Apps Script → Firebase → HP sudah benar.
 3. Tes sungguhan: buka link toko dari HP lain, buat 1 pesanan percobaan. Tutup Kesh di HP kasir dan matikan layarnya. HP kasir harus berbunyi.
@@ -250,7 +248,7 @@ Lalu ketuk **Simpan**.
 
 - Kesh boleh ditutup. Saat pesanan masuk, HP berbunyi dan muncul notifikasi **🔔 Pesanan online baru**.
 - Ketuk notifikasi → Kesh terbuka langsung di halaman **Pesanan**, bunyi berhenti.
-- Saat Kesh sedang terbuka di layar, nada dibunyikan oleh Kesh sendiri (bukan notifikasi).
+- Saat Kesh sedang terbuka di layar pun, pesanan baru tetap dibunyikan dengan nada HP lewat notifikasi.
 - **Mencetak struk:** Bluetooth langsung hanya ada di Chrome. Di aplikasi Android pakai metode **RawBT** (Akun → Printer struk → Metode cetak → Aplikasi RawBT) atau **Dialog cetak**.
 - **Unduh laporan Excel/PDF, QR toko, cadangan:** otomatis tersimpan di folder **Download/Kesh** di HP.
 - **Bagikan** (link toko, QR) memakai menu Bagikan Android, jadi bisa langsung ke WhatsApp.
@@ -280,7 +278,7 @@ Lalu ketuk **Simpan**.
 | **Tes sekarang** bunyi, **Tes dari server** tidak | Lihat pesan merahnya. "Kunci Firebase belum dipasang" → Langkah 4. "Proyek Firebase berbeda" → kunci server & google-services.json harus dari **proyek Firebase yang sama**. |
 | Notifikasi muncul tapi tanpa suara | Volume alarm/notifikasi HP nol, atau mode Jangan Ganggu aktif. Nyalakan **Tetap berbunyi walau senyap** dan besarkan **volume alarm**. |
 | Bunyi telat/baru muncul saat layar dinyalakan | Pengaturan baterai & mulai otomatis (Langkah 7 no. 5). |
-| Nada di HP tidak ikut berubah setelah Owner mengganti nada | Nada baru otomatis dipakai mulai pesanan berikutnya. Bila HP itu memilih **Nada dari HP**, nada HP yang dipakai — pilih **Nada Kesh** di Atur HP. |
+| Ingin nada lain | Pesanan → **Ganti nada** → **Ganti nada…** → pilih nada di HP → OK. |
 | HP berbunyi dua kali | HP itu juga menerima notifikasi dari Kesh di Chrome. Blokir notifikasi Chrome untuk Kesh (Langkah 6). |
 | Link toko/QR di aplikasi berisi `localhost` | Buka Kesh dalam keadaan online sekali agar alamat situs terbaca. |
 
