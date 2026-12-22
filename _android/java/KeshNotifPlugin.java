@@ -219,8 +219,11 @@ public class KeshNotifPlugin extends Plugin {
 
     @PluginMethod
     public void uji(PluginCall call) {
-        KeshNotif.tampil(getContext(), KeshNotif.ID_TES, "🔔 Tes notifikasi Kesh", "Begini bunyinya saat ada pesanan online baru.",
-                call.getString("nada", ""), Boolean.TRUE.equals(call.getBoolean("terus", false)), "pesanan");
+        final Context c = getContext();
+        final String nada = call.getString("nada", ""), ulang = call.getString("ulang", "");
+        final String judul = "🔔 Tes notifikasi Kesh", isi = "Begini bunyinya saat ada pesanan online baru.";
+        if ("3".equals(ulang)) new Thread(() -> KeshNotif.tampilBerulang(c, KeshNotif.ID_TES, judul, isi, nada, 3, "pesanan")).start();
+        else KeshNotif.tampil(c, KeshNotif.ID_TES, judul, isi, nada, "terus".equals(ulang) || Boolean.TRUE.equals(call.getBoolean("terus", false)), "pesanan");
         call.resolve(statusObj());
     }
 

@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
 import android.service.notification.StatusBarNotification;
@@ -97,8 +98,68 @@ public final class KeshNotif {
         return ch == null || ch.getImportance() != NotificationManager.IMPORTANCE_NONE;
     }
 
+    /** Lama satu kali nada (ms). Nada HP bisa panjang → dibatasi; gagal dibaca → 3 detik. */
+    static long lamaNada(Context c, String nadaServer) {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(c, suara(c, nadaServer));
+            String v = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            long ms = v == null ? 0 : Long.parseLong(v);
+            return ms > 300 ? ms : 3000;
+        } catch (Exception e) {
+            return 3000;
+        } finally {
+            try { r.release(); } catch (Exception e) { /* abaikan */ }
+        }
+    }
+
+    /**
+     * Berbunyi kira-kira `kali` putaran: notifikasi dibuat berulang (FLAG_INSISTENT), lalu setelah waktunya
+     * diganti notifikasi yang sama tanpa bunyi (tetap terlihat). Dibatasi 15 detik agar layanan Firebase tidak dihentikan.
+     * Bila notifikasi sudah diketuk/digeser sebelum waktunya, tidak dimunculkan lagi.
+     */
+    static void tampilBerulang(Context c, int id, String judul, String isi, String nadaServer, int kali, String buka) {
+        tampil(c, id, judul, isi, nadaServer, true, buka);
+        long tunggu = Math.min(15000L, Math.max(2500L, lamaNada(c, nadaServer) * kali + 400L));
+        try { Thread.sleep(tunggu); } catch (InterruptedException e) { /* lanjut */ }
+        if (!masihTampil(c, id)) return;
+        tampilDiam(c, id, judul, isi, nadaServer, buka);
+    }
+
+    static boolean masihTampil(Context c, int id) {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        try {
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            for (StatusBarNotification s : nm.getActiveNotifications()) if (s.getId() == id) return true;
+        } catch (Exception e) { /* abaikan */ }
+        return false;
+    }
+
+    /** Notifikasi yang sama, tanpa bunyi lagi (menghentikan bunyi berulang). */
+    static void tampilDiam(Context c, int id, String judul, String isi, String nadaServer, String buka) {
+        NotificationCompat.Builder b = pembangun(c, id, judul, isi, nadaServer, buka).setOnlyAlertOnce(true).setSilent(true);
+        try { NotificationManagerCompat.from(c).notify(id, b.build()); } catch (SecurityException e) { /* izin belum ada */ }
+    }
+
     /** Menampilkan notifikasi pesanan yang berbunyi. terus = berulang sampai diketuk/digeser. */
     static void tampil(Context c, int id, String judul, String isi, String nadaServer, boolean terus, String buka) {
+        NotificationCompat.Builder b = pembangun(c, id, judul, isi, nadaServer, buka);
+        if (Build.VERSION.SDK_INT < 26) {
+            b.setSound(suara(c, nadaServer), senyap(c) ? AudioManager.STREAM_ALARM : AudioManager.STREAM_NOTIFICATION);
+            b.setVibrate(new long[]{0, 500, 200, 500, 200, 500});
+            b.setLights(0xFFC8102E, 800, 800);
+        }
+        Notification n = b.build();
+        if (terus) n.flags |= Notification.FLAG_INSISTENT;
+        try {
+            NotificationManagerCompat.from(c).notify(id, n);
+        } catch (SecurityException e) {
+            // izin notifikasi belum diberikan (Android 13+)
+        }
+    }
+
+    /** Isi notifikasi pesanan (tanpa bunyi khusus Android < 8). */
+    static NotificationCompat.Builder pembangun(Context c, int id, String judul, String isi, String nadaServer, String buka) {
         String ch = kanal(c, nadaServer);
         Intent it = new Intent(c, MainActivity.class);
         it.setAction("kesh.BUKA." + System.currentTimeMillis());
@@ -106,8 +167,7 @@ public final class KeshNotif {
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         int f = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
         PendingIntent pi = PendingIntent.getActivity(c, id, it, f);
-
-        NotificationCompat.Builder b = new NotificationCompat.Builder(c, ch)
+        return new NotificationCompat.Builder(c, ch)
                 .setSmallIcon(R.drawable.ic_stat_kesh)
                 .setColor(0xFF4A1820)
                 .setContentTitle(judul == null || judul.isEmpty() ? "Pesanan online baru" : judul)
@@ -121,18 +181,6 @@ public final class KeshNotif {
                 .setContentIntent(pi)
                 .setWhen(System.currentTimeMillis())
                 .setShowWhen(true);
-        if (Build.VERSION.SDK_INT < 26) {
-            b.setSound(suara(c, nadaServer), senyap(c) ? AudioManager.STREAM_ALARM : AudioManager.STREAM_NOTIFICATION);
-            b.setVibrate(new long[]{0, 500, 200, 500, 200, 500});
-            b.setLights(0xFFC8102E, 800, 800);
-        }
-        Notification n = b.build();
-        if (terus) n.flags |= Notification.FLAG_INSISTENT;
-        try {
-            NotificationManagerCompat.from(c).notify(id, n);
-        } catch (SecurityException e) {
-            // izin notifikasi belum diberikan (Android 13+)
-        }
     }
 
     /** Menghentikan bunyi & menghapus notifikasi pesanan. Hasil: jumlah notifikasi pesanan yang tadi tampil. */

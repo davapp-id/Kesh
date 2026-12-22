@@ -124,9 +124,22 @@ const Sheet = {
     if (!this.stack.length) document.body.classList.remove('noscroll');
     it.onClose && it.onClose();
   },
-  closeAll() { const n = this.stack.length; if (n) history.go(-n); }
+  // Tutup semua lembar. history.go(-n) hanya memicu SATU popstate → semua lembar ditutup sekaligus di sana,
+  // lalu cb dijalankan setelah riwayat benar-benar mundur (agar lembar baru tidak ikut tertutup).
+  closeAll(cb) {
+    const n = this.stack.length;
+    if (!n) { if (cb) cb(); return; }
+    this._semua = { cb, t: setTimeout(() => this._selesaiSemua(), 700) };
+    history.go(-n);
+  },
+  _selesaiSemua() {
+    const s = this._semua; if (!s) return;
+    this._semua = null; clearTimeout(s.t);
+    while (this.stack.length) this._pop();
+    if (s.cb) setTimeout(s.cb, 60);
+  }
 };
-window.addEventListener('popstate', () => { if (Sheet.stack.length) Sheet._pop(); });
+window.addEventListener('popstate', () => { if (Sheet._semua) Sheet._selesaiSemua(); else if (Sheet.stack.length) Sheet._pop(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') Sheet.close(); });
 
 // ---------------------------------------------------------------- halaman utama
@@ -213,7 +226,7 @@ function renderBar() {
   const n = S.count();
   bar.hidden = !n || !S.open();
   bar.innerHTML = '<button class="cb" id="cbopen"><span class="cb-ic">' + ic('bag') + '<b>' + n + '</b></span><span class="cb-t"><small>Keranjang</small>' + rp(S.sub()) + '</span><span class="cb-go">Lanjut pesan ›</span></button>';
-  $('#cbopen').onclick = () => openCart();
+  $('#cbopen').onclick = () => openCheckout();
 }
 
 // ---------------------------------------------------------------- pilih produk
@@ -428,7 +441,7 @@ const TBox = {
       '<h2>Kotak masuk keranjang</h2><p>Box isi ' + esc(b.Isi) + (it.qty > 1 ? ' × ' + it.qty : '') + ' · ' + rp(it.harga * it.qty) + '<br>Mau tambah kotak lagi? Pilih kotak lagi. Atau lanjut untuk buat pesanan.</p>' +
       '<button class="btn big" data-pop="lagi">Pilih kotak lagi</button><button class="btn pri big" data-pop="lanjut">Lanjut pesan</button></div>', { cls: 'pop' });
     $('[data-pop="lagi"]', ov).onclick = () => { Sheet.close(); setTimeout(toTop, 250); };
-    $('[data-pop="lanjut"]', ov).onclick = () => { Sheet.close(); setTimeout(() => openCart(), 260); };
+    $('[data-pop="lanjut"]', ov).onclick = () => { Sheet.close(); setTimeout(() => openCheckout(), 260); };
   }
 };
 // foto kecil bulat untuk baris donat terpilih.
@@ -456,21 +469,23 @@ window.addEventListener('resize', setCatsH);
 
 // ---------------------------------------------------------------- keranjang
 function itemLine(it) { return it.nama + (it.isi ? ' isi ' + it.isi : '') + (it.varianNama ? ' — ' + it.varianNama : ''); }
-function openCart() {
-  const ov = Sheet.open('<div class="sheet-h"><h2>Keranjang</h2><button class="xbtn plain" data-close aria-label="Tutup">' + ic('x') + '</button></div><div class="sheet-b" id="cbody"></div><div class="sheet-f" id="cfoot"></div>');
+// dariCheckout: dibuka dari tombol "Ubah pesanan" di Data pemesan → tombol bawah kembali ke Data pemesan
+function openCart(o = {}) {
+  const ov = Sheet.open('<div class="sheet-h"><h2>Keranjang</h2><button class="xbtn plain" data-close aria-label="Tutup">' + ic('x') + '</button></div><div class="sheet-b" id="cbody"></div><div class="sheet-f" id="cfoot"></div>', { onClose: o.onClose });
   const draw = () => {
     if (!S.cart.length) { $('#cbody', ov).innerHTML = '<div class="empty">' + ic('bag', 'ic-xl') + '<div>Keranjang masih kosong.</div></div>'; $('#cfoot', ov).innerHTML = '<button class="btn big" data-close>Pilih menu</button>'; return; }
     $('#cbody', ov).innerHTML = S.cart.map((it) => '<div class="ci"><div class="ci-img">' + img(it.foto, it.nama, '', 200, '') + '</div><div class="ci-b"><b>' + esc(itemLine(it)) + '</b>' +
       (it.toppingText ? '<small>' + esc(it.toppingText) + '</small>' : '') + (it.opsiText ? '<small>' + esc(it.opsiText) + '</small>' : '') + (it.ucapan ? '<small class="uc">Tulisan: "' + esc(it.ucapan) + '" (' + it.keping + ' keping)</small>' : '') +
       '<div class="ci-f"><div class="step"><button data-dec="' + it.key + '" aria-label="Kurangi">' + ic('minus') + '</button><span>' + it.qty + '</span><button data-inc="' + it.key + '" aria-label="Tambah"' + (it.qty >= 50 ? ' disabled' : '') + '>' + ic('plus') + '</button></div><b class="ci-p">' + rp(it.harga * it.qty) + '</b></div>' +
       '<div class="ci-a">' + (it.paketId || it.varianId || it.opsi.length || it.ucapan ? '<button class="lnk" data-edit="' + it.key + '">' + ic('edit', 'ic-s') + 'Ubah</button>' : '') + '<button class="lnk bad" data-del="' + it.key + '">' + ic('trash', 'ic-s') + 'Hapus</button></div></div></div>').join('') +
-      '<button class="btn add-more" data-close>' + ic('plus') + 'Tambah menu lain</button>';
-    $('#cfoot', ov).innerHTML = '<div class="sum"><span>Subtotal (' + S.count() + ' item)</span><b>' + rp(S.sub()) + '</b></div><button class="btn pri big" id="cnext">Lanjut isi data pemesan ›</button>';
+      '<button class="btn add-more"' + (o.dariCheckout ? ' id="cmore"' : ' data-close') + '>' + ic('plus') + 'Tambah menu lain</button>';
+    $('#cfoot', ov).innerHTML = '<div class="sum"><span>Subtotal (' + S.count() + ' item)</span><b>' + rp(S.sub()) + '</b></div><button class="btn pri big" id="cnext">' + (o.dariCheckout ? 'Simpan & kembali ke data pemesan ›' : 'Lanjut isi data pemesan ›') + '</button>';
+    const cm = $('#cmore', ov); if (cm) cm.onclick = () => Sheet.closeAll();
     $$('[data-inc]', ov).forEach((b) => b.onclick = () => { const it = S.cart.find((x) => x.key === b.dataset.inc); it.qty = Math.min(50, it.qty + 1); S.saveCart(); draw(); });
     $$('[data-dec]', ov).forEach((b) => b.onclick = () => { const it = S.cart.find((x) => x.key === b.dataset.dec); it.qty--; if (it.qty <= 0) S.cart = S.cart.filter((x) => x !== it); S.saveCart(); draw(); });
     $$('[data-del]', ov).forEach((b) => b.onclick = () => { S.cart = S.cart.filter((x) => x.key !== b.dataset.del); S.saveCart(); draw(); });
     $$('[data-edit]', ov).forEach((b) => b.onclick = () => { const it = S.cart.find((x) => x.key === b.dataset.edit), p = S.produk(it.produkId); Sheet.close(); setTimeout(() => (TBox.is(p) ? TBox.edit(p, it) : openProduct(p, it)), 260); });
-    const nx = $('#cnext', ov); if (nx) nx.onclick = () => openCheckout();
+    const nx = $('#cnext', ov); if (nx) nx.onclick = () => (o.dariCheckout ? Sheet.close() : openCheckout());
   };
   draw();
 }
@@ -680,18 +695,20 @@ function openCheckout() {
         (gratisOk(st.titik) ? '' : '<div class="note sm">' + ic('info') + '<div>' + esc(t.Ongkir_Info || 'Ongkir dihitung toko sesuai jarak, lalu dikabari lewat WhatsApp sebelum pesanan dibuat.') + (t.Area_Antar ? '<br><b>Area antar:</b> ' + esc(t.Area_Antar) : '') + '</div></div>') : '') +
       '<div class="fl">Bayar pakai apa?</div><div class="choice">' +
         (canTempat ? '<button type="button" class="ch' + (!tf ? ' on' : '') + '" data-bayar="Di Tempat">' + ic('cash', 'ic-l') + '<b>' + (antar ? 'Bayar saat diterima' : 'Bayar di toko') + '</b><small>Tunai / QRIS di tempat</small></button>' : '') +
-        (canTf ? '<button type="button" class="ch' + (tf ? ' on' : '') + '" data-bayar="Transfer">' + ic('qr', 'ic-l') + '<b>Transfer / QRIS</b><small>Bayar dulu, kirim bukti</small></button>' : '') + '</div>' +
-      (tf ? rekeningHtml(antar && !gratis ? 0 : S.sub(), antar && !gratis ? 'Transfer setelah toko mengabari ongkir. Bukti bisa dikirim nanti dari halaman "Pesanan saya".' : '') +
-        (!antar || gratis ? '<label class="upl">' + ic('upload') + '<span>' + (st.bukti ? '✓ Bukti terpilih — ketuk untuk ganti' : 'Unggah bukti transfer <small>(bisa juga nanti)</small>') + '</span><input type="file" accept="image/*" id="obukti" hidden></label>' + (st.bukti ? '<img class="bukti-pv" src="' + st.bukti + '" alt="Bukti transfer">' : '') : '') : '') +
+        (canTf ? '<button type="button" class="ch' + (tf ? ' on' : '') + '" data-bayar="Transfer">' + ic('qr', 'ic-l') + '<b>Transfer / QRIS</b><small>' + (antar && !gratis ? 'QRIS muncul setelah kirim pesanan' : 'Bayar dulu, kirim bukti') + '</small></button>' : '') + '</div>' +
+      (tf && antar && !gratis ? '<div class="note qris-info">' + ic('qr') + '<div><b>Gambar QRIS & no. rekening muncul setelah kamu klik "Kirim pesanan".</b><br>Toko menghitung ongkir dulu, lalu jumlah yang harus ditransfer tampil di halaman <b>Pesanan saya</b> (HP juga berbunyi).</div></div>' : '') +
+      (tf && !(antar && !gratis) ? rekeningHtml(S.sub(), '') +
+        '<label class="upl">' + ic('upload') + '<span>' + (st.bukti ? '✓ Bukti terpilih — ketuk untuk ganti' : 'Unggah bukti transfer <small>(bisa juga nanti)</small>') + '</span><input type="file" accept="image/*" id="obukti" hidden></label>' + (st.bukti ? '<img class="bukti-pv" src="' + st.bukti + '" alt="Bukti transfer">' : '') : '') +
       '<label class="fl" for="ocat">Catatan untuk toko <small>(opsional)</small></label><textarea class="in" id="ocat" rows="2" maxlength="300" placeholder="Contoh: diambil jam 4 sore, donat jangan ditumpuk">' + esc(keep.ocat ?? '') + '</textarea>' +
       '<input type="text" id="ohp" name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">' +
-      '<div class="review"><div class="fl">Ringkasan pesanan</div>' + S.cart.map((it) => '<div class="rv"><span>' + it.qty + '× ' + esc(itemLine(it)) + (it.toppingText ? '<small>' + esc(it.toppingText) + '</small>' : '') + '</span><b>' + rp(it.harga * it.qty) + '</b></div>').join('') +
+      '<div class="review"><div class="fl rv-h"><span>Ringkasan pesanan</span><button type="button" class="lnk" id="oedit">' + ic('edit', 'ic-s') + 'Ubah pesanan</button></div>' + S.cart.map((it) => '<div class="rv"><span>' + it.qty + '× ' + esc(itemLine(it)) + (it.toppingText ? '<small>' + esc(it.toppingText) + '</small>' : '') + '</span><b>' + rp(it.harga * it.qty) + '</b></div>').join('') +
       (antar ? '<div class="rv ' + (gratis ? 'free' : 'mut') + '"><span>Ongkir</span><span>' + (gratis ? 'GRATIS' : 'dikabari toko') + '</span></div>' : '') + '<div class="rv tot"><span>Total' + (antar && !gratis ? ' (belum ongkir)' : '') + '</span><b>' + rp(S.sub()) + '</b></div></div>';
     $('#cofoot', ov).innerHTML = '<button class="btn pri big send-btn" id="osend"' + (st.sending ? ' disabled' : '') + '>' + (st.sending ? '<span class="spin"></span><span>Mengirim pesanan…</span>' : '<span class="sb-l">' + ic('send', 'ic-s') + 'Kirim pesanan</span><span class="sb-r">' + rp(S.sub()) + '</span>') + '</button><p class="hint c">Pesananmu dikirim ke ' + esc(t.Nama_Usaha || 'toko') + '.</p>';
     bindF();
   };
   const bindF = () => {
     $$('[data-cara]', ov).forEach((b) => b.onclick = () => { st.cara = b.dataset.cara; draw(); });
+    const ed = $('#oedit', ov); if (ed) ed.onclick = () => openCart({ dariCheckout: true, onClose: () => { renderBar(); if (!S.cart.length) setTimeout(() => Sheet.close(), 30); else draw(); } });
     $$('[data-bayar]', ov).forEach((b) => b.onclick = () => { st.bayar = b.dataset.bayar; draw(); });
     bindCopy(ov);
     const g = $('#ogeo', ov); if (g) g.onclick = async () => {
@@ -726,8 +743,7 @@ function openCheckout() {
     S.status[r.data.id] = r.data.pesanan; LS.set('status', S.status);
     S.cart = []; S.saveCart();
     Kabar.izin();                                         // sentuhan tombol kirim = izin bunyi & notifikasi
-    Sheet.closeAll();
-    setTimeout(() => { render(); openOrders(r.data.id); }, 300);
+    Sheet.closeAll(() => { render(); openOrders(r.data.id); });
   };
   draw();
 }
@@ -737,7 +753,7 @@ const STEPS = [['Baru', 'Dikirim'], ['Diterima', 'Disiapkan'], ['Siap', 'Siap'],
 function statusText(o) {
   const antar = o.cara === 'Antar';
   return {
-    Baru: ['Menunggu konfirmasi toko', 'Pesananmu sudah masuk. Toko akan mengecek dan mengabari lewat WhatsApp' + (antar ? ' beserta ongkirnya.' : '.')],
+    Baru: ['Menunggu konfirmasi toko', antar && o.gratisOngkir ? 'Pesananmu sudah masuk dan kamu dapat GRATIS ongkir 🎉' + (o.bayar !== 'Di Tempat' && o.statusBayar === 'Belum' ? ' Tidak perlu menunggu kabar ongkir — silakan transfer sekarang.' : '') : 'Pesananmu sudah masuk. Toko akan mengecek dan mengabari lewat WhatsApp' + (antar ? ' beserta ongkirnya.' : '.')],
     Diterima: ['Pesanan sedang disiapkan', antar ? 'Ongkir sudah ditentukan. Pesanan akan diantar setelah siap.' : 'Kami kabari lagi saat sudah siap diambil.'],
     Siap: [antar ? 'Pesanan sedang diantar' : 'Siap diambil di toko', antar ? 'Mohon siapkan pembayaran bila belum bayar.' : 'Silakan datang ke toko. Sebutkan nama atau kode pesanan.'],
     Selesai: ['Pesanan selesai', 'Terima kasih sudah memesan! 🙏'],
@@ -758,7 +774,7 @@ function orderCard(o, ref) {
   return '<div class="oc' + (gagal ? ' fail' : '') + '"><div class="oc-h"><div><small>Kode pesanan</small><b>' + esc(o.id) + '</b></div><span class="oc-time">' + new Date(o.waktu).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '</span></div>' +
     (gagal ? '' : '<ol class="track">' + STEPS.map((s, i) => '<li class="' + (i < idx ? 'done' : i === idx ? 'now' : '') + '"><span>' + (i < idx ? ic('check', 'ic-s') : i + 1) + '</span>' + (s[0] === 'Siap' && o.cara === 'Antar' ? 'Diantar' : s[1]) + '</li>').join('') + '</ol>') +
     '<div class="oc-st"><b>' + judul + '</b><p>' + ket + '</p>' + (o.catatanToko ? '<p class="oc-msg">💬 ' + esc(o.catatanToko) + '</p>' : '') + '</div>' + pay +
-    (perluBayar ? '<div class="paynow"><div class="pn-h">' + ic('bell') + '<b>' + (o.cara === 'Antar' && o.status !== 'Baru' ? 'Ongkir sudah dikabari — silakan transfer sekarang' : 'Silakan transfer sekarang') + '</b></div>' +
+    (perluBayar ? '<div class="paynow"><div class="pn-h">' + ic('bell') + '<b>' + (o.cara === 'Antar' && o.gratisOngkir && !num(o.ongkir) ? 'GRATIS ongkir — silakan transfer sekarang' : o.cara === 'Antar' && o.status !== 'Baru' ? 'Ongkir sudah dikabari — silakan transfer sekarang' : 'Silakan transfer sekarang') + '</b></div>' +
         '<div class="pn-amt"><small>Jumlah yang ditransfer</small><b>' + rp(o.total) + '</b>' + (o.cara === 'Antar' ? '<small>' + rp(o.subtotal) + ' + ' + (num(o.ongkir) ? 'ongkir ' + rp(o.ongkir) : 'GRATIS ongkir') + '</small>' : '') + '</div>' +
         rekeningHtml(0) + '<label class="upl hot">' + ic('upload') + '<span>Sudah transfer? Kirim bukti di sini</span><input type="file" accept="image/*" data-bukti="' + esc(o.id) + '" hidden></label></div>' : '') +
     '<details class="oc-items"' + (S.closedD && S.closedD[o.id] ? '' : ' open') + ' data-oid="' + esc(o.id) + '"><summary>' + o.items.reduce((s, x) => s + num(x.qty), 0) + ' item · ' + (o.cara === 'Antar' ? 'Diantar' + (o.jarak !== '' && o.jarak !== undefined ? ' ' + kmTxt(o.jarak) : '') : 'Ambil di toko') + '</summary>' + o.items.map((it) => orderItem(it)).join('') + '</details>' +
@@ -780,7 +796,8 @@ function openOrders(focusId) {
     const list = S.orders.map((x) => S.status[x.id]).filter(Boolean);
     const body = $('#obody', ov); if (!body) return;
     const ask = Kabar.bisa() && Kabar.aktif().length;
-    body.innerHTML = (focusId ? '<div class="note ok">' + ic('check') + '<div><b>Pesanan terkirim!</b> Simpan kode pesananmu. Halaman ini otomatis menampilkan kabar terbaru dari toko.</div></div>' : '') +
+    const fo = focusId && S.status[focusId], bayarSkrg = fo && fo.bayar !== 'Di Tempat' && fo.statusBayar === 'Belum' && !(fo.cara === 'Antar' && !fo.gratisOngkir);
+    body.innerHTML = (focusId ? '<div class="note ok">' + ic('check') + '<div><b>Pesanan terkirim!</b> ' + (bayarSkrg ? 'Silakan <b>transfer sekarang</b> — rekening & QRIS ada di bawah.' : 'Simpan kode pesananmu.') + ' Halaman ini otomatis menampilkan kabar terbaru dari toko.</div></div>' : '') +
       (ask ? '<div class="note bell">' + ic('bell') + '<div class="grow"><b>Nyalakan notifikasi pesanan</b><br>HP berbunyi saat pesananmu disiapkan, diantar, dan selesai.</div><button class="btn sm pri" id="onotif">Nyalakan</button></div>' : '') +
       (list.length ? list.map((o) => orderCard(o)).join('') : '<div class="empty"><span class="spin dark"></span><div>Memuat pesanan…</div></div>');
     $$('details[data-oid]', body).forEach((d) => d.addEventListener('toggle', () => { S.closedD = S.closedD || {}; S.closedD[d.dataset.oid] = !d.open; }));

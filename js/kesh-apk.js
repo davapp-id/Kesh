@@ -215,7 +215,7 @@ const KApk = {
     on('pontes', (e) => busy(e.currentTarget, () => this.uji()));
   },
   async uji() {
-    await this.p().uji({ nada: PO.nada(), terus: false }).catch((e) => toast((e && e.message) || 'Gagal', 'error'));
+    await this.p().uji({ nada: PO.nada(), ulang: PO.ulang() === 'terus' ? '1' : PO.ulang() }).catch((e) => toast((e && e.message) || 'Gagal', 'error'));
     toast('Notifikasi tes dikirim. Geser notifikasinya untuk menghentikan bunyi.', 'ok', 3500);
   },
 
@@ -267,6 +267,27 @@ const KApk = {
     paint();
   },
 
+  // Periksa pembaruan tampilan langkah demi langkah — setiap kegagalan ditampilkan apa adanya
+  async periksaPembaruan() {
+    const J = Capacitor.Plugins.Jembatan, lapor = (m, t) => { toast(m, t || 'error', 9000); return false; };
+    let info; try { info = await J.info(); } catch (e) { return lapor('Info aplikasi gagal dibaca: ' + e.message); }
+    if (!info.urlPembaruan) return lapor('Alamat situs pembaruan belum diatur di APK ini.');
+    let aset;
+    try {
+      const r = await fetch(info.urlPembaruan + 'aset.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return lapor('Situs membalas HTTP ' + r.status + ' (' + info.urlPembaruan + 'aset.json)');
+      aset = await r.json();
+    } catch (e) { return lapor('Tidak bisa membuka ' + info.urlPembaruan + 'aset.json — ' + e.message); }
+    const kini = window.KESH_CONFIG.APP_VERSION;
+    if (!Apk.lebihBaru(aset.versi, kini)) return lapor('Sudah versi terbaru (v' + kini + ').', 'ok');
+    toast('Mengunduh v' + aset.versi + '…', 'ok', 4000);
+    let h; try { h = await J.unduhVersi({ url: info.urlPembaruan, versi: aset.versi, berkas: aset.berkas }); } catch (e) { return lapor(e.message || 'Unduhan gagal.'); }
+    try { localStorage.setItem('apk_ui_siap', aset.versi); localStorage.setItem('apk_ui_path', h.path); } catch (e) { /* abaikan */ }
+    toast('v' + aset.versi + ' terunduh — memuat ulang…', 'ok');
+    setTimeout(() => J.pakaiVersi({ path: h.path, versi: aset.versi, sekarang: true }).catch((e) => lapor(e.message)), 800);
+    return true;
+  },
+
   // ---------------------------------------------------------------- menu Akun
   secHp(sec) {
     if (!this.aktif()) return '';
@@ -309,14 +330,7 @@ const KApk = {
   },
   bindAkun() {
     const b = $('#apkakun'); if (b) b.onclick = () => this.pengaturan();
-    const c = $('#apkcek'); if (c) c.onclick = () => busy(c, async () => {
-      const r = await Apk.cekPembaruan(true);
-      if (!r) return toast('Tidak bisa memeriksa. Pastikan HP online.', 'warn');
-      if (r.gagal) return toast('Gagal mengunduh pembaruan. Coba lagi sebentar.', 'error');
-      if (r.terbaru) return toast('Sudah versi terbaru (v' + r.versi + ').', 'ok');
-      toast('Versi ' + r.siap + ' terunduh — memuat ulang…', 'ok');
-      setTimeout(() => Apk.pakaiSekarang(), 800);
-    });
+    const c = $('#apkcek'); if (c) c.onclick = () => busy(c, () => this.periksaPembaruan());
     if ($('#fcmbox')) this.paintServer();
   }
 };
