@@ -62,6 +62,59 @@ const KPush = {
   }
 };
 
+// ---------------------------------------------------------------- suara narasi pesanan
+// Kalimat sama persis dengan server (narasiTeks_ di Kode.gs). Di APK dibacakan Android; di browser lewat speechSynthesis.
+const NARASI_BAGIAN = [['nama', 'Nama pemesan'], ['cara', 'Ambil / diantar'], ['item', 'Rincian pesanan'], ['total', 'Total harga'], ['bayar', 'Cara bayar']];
+const Narasi = {
+  cfg() { return { aktif: String(App.setting('Narasi_Aktif', 'Y')) !== 'N', isi: String(App.setting('Narasi_Isi', 'nama,cara,total')).split(',').map((x) => x.trim()).filter(Boolean) }; },
+  terbilang(n) {
+    n = Math.floor(Math.abs(Number(n) || 0));
+    const s = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas'], t = (x) => this.terbilang(x);
+    if (n < 12) return s[n];
+    if (n < 20) return t(n - 10) + ' belas';
+    if (n < 100) return t(Math.floor(n / 10)) + ' puluh' + (n % 10 ? ' ' + t(n % 10) : '');
+    if (n < 200) return 'seratus' + (n % 100 ? ' ' + t(n % 100) : '');
+    if (n < 1000) return t(Math.floor(n / 100)) + ' ratus' + (n % 100 ? ' ' + t(n % 100) : '');
+    if (n < 2000) return 'seribu' + (n % 1000 ? ' ' + t(n % 1000) : '');
+    if (n < 1e6) return t(Math.floor(n / 1000)) + ' ribu' + (n % 1000 ? ' ' + t(n % 1000) : '');
+    if (n < 1e9) return t(Math.floor(n / 1e6)) + ' juta' + (n % 1e6 ? ' ' + t(n % 1e6) : '');
+    return t(Math.floor(n / 1e9)) + ' miliar' + (n % 1e9 ? ' ' + t(n % 1e9) : '');
+  },
+  // baru/cek: daftar pesanan Kesh (o.Nama, o.Cara, o.Items, o.Total, o.Bayar)
+  teks(baru, cek, cfg) {
+    cfg = cfg || this.cfg();
+    if (!cfg.aktif) return '';
+    const ada = (k) => cfg.isi.indexOf(k) >= 0;
+    const satu = (o) => {
+      const p = [];
+      if (ada('nama') && o.Nama) p.push('dari ' + o.Nama);
+      if (ada('cara')) p.push(o.Cara === 'Antar' ? 'diantar' : 'diambil');
+      let t = p.join(', ');
+      const it = o.Items || [];
+      if (ada('item') && it.length) t += (t ? '. ' : '') + 'Isi: ' + it.slice(0, 6).map((x) => (x.qty || 1) + ' ' + x.nama + (x.isi ? ' isi ' + x.isi : '') + (x.varianNama ? ' ' + x.varianNama : '')).join(', ');
+      if (ada('total')) t += (t ? '. ' : '') + 'Total ' + this.terbilang(o.Total) + ' rupiah';
+      if (ada('bayar') && o.Bayar) t += (t ? '. ' : '') + (o.Bayar === 'Transfer' ? 'Bayar transfer' : 'Bayar di tempat');
+      return t;
+    };
+    if (baru.length === 1) { const t = satu(baru[0]); return 'Pesanan baru' + (t ? (/^dari /.test(t) ? ' ' : '. ') + t : '') + '.'; }
+    if (baru.length > 1) return 'Ada ' + this.terbilang(baru.length) + ' pesanan baru. ' + baru.slice(0, 3).map((o) => { const t = satu(o); return t ? t.charAt(0).toUpperCase() + t.slice(1) + '.' : ''; }).join(' ');
+    if (cek.length) return 'Bukti transfer masuk' + (ada('nama') && cek[0].Nama ? ' dari ' + cek.slice(0, 3).map((o) => o.Nama).join(' dan ') : '') + '.';
+    return '';
+  },
+  contoh(cfg) { return this.teks([{ Nama: 'Budi', Cara: 'Ambil', Total: 20000, Bayar: 'Transfer', Items: [{ nama: 'Donat Box', isi: 6, qty: 1 }, { nama: 'Roti Keju', qty: 2 }] }], [], cfg); },
+  // bacakan (APK: suara Android; browser: speechSynthesis)
+  async ucap(t) {
+    if (!t) return false;
+    if (window.KApk && KApk.aktif()) { try { const r = await KApk.p().ucap({ teks: t }); return !!(r && r.ok); } catch (e) { return false; } }
+    if (!window.speechSynthesis) return false;
+    try {
+      const u = new SpeechSynthesisUtterance(t); u.lang = 'id-ID'; u.rate = 0.95; u.volume = 1;
+      const v = speechSynthesis.getVoices().find((x) => /^id|^in/i.test(x.lang)); if (v) u.voice = v;
+      speechSynthesis.cancel(); speechSynthesis.speak(u); return true;
+    } catch (e) { return false; }
+  }
+};
+
 const PO = {
   st: { ver: '', baru: 0, cek: 0, aktif: 0 }, ver: '', list: null, tab: 'aktif', timer: null, loading: null,
   seen: (() => { try { return new Set(JSON.parse(localStorage.getItem('kesh:poSeen') || '[]')); } catch (e) { return new Set(); } })(),
@@ -124,7 +177,7 @@ const PO = {
     // APK di latar belakang: notifikasi Android (Firebase) yang berbunyi — jangan dobel
     // APK: pesanan selalu dibunyikan Android dengan nada HP (juga saat Kesh terbuka) — nada Kesh tidak dipakai
     const apkLatar = window.KApk && KApk.aktif() && KApk.siap();
-    if (!apkLatar) this.beep();
+    if (!apkLatar) { this.beep(); const t = Narasi.teks(baru, cek); if (t) setTimeout(() => Narasi.ucap(t), 2200); }
     if (navigator.vibrate && !apkLatar) navigator.vibrate([180, 80, 180]);
     if (App.currentPage !== 'pesanan') toastAction(title + ': ' + body.split('\n')[0], 'Lihat', () => go('pesanan'));
     if (window.Notification && Notification.permission === 'granted' && (document.visibilityState !== 'visible' || App.currentPage !== 'pesanan')) {
@@ -155,25 +208,35 @@ const PO = {
   nadaPicker() {
     let pilih = this.nada(), ul = this.ulang();
     const owner = App.isOwner, apk = window.KApk && KApk.aktif();   // APK: nada diambil dari HP, di sini hanya cara mengulang
+    const nar = Narasi.cfg();
     const m = Modal.open({
-      title: apk ? 'Ulangi bunyi pesanan' : 'Nada dering pesanan',
+      title: apk ? 'Bunyi & suara pesanan' : 'Nada & suara pesanan',
       body: (apk ? '<div class="hint" style="margin:0 0 4px">Nada dering dipilih di masing-masing HP (Pesanan → Ganti nada). Pengaturan ini berlaku di semua HP kasir.</div>' :
         '<div class="hint" style="margin:0 0 10px">Ketuk ▶ untuk mendengar. Berlaku di semua HP kasir.</div><div class="nada-list" role="radiogroup">' +
         Nada.LIST.map(([id, nm]) => '<div class="nada-it' + (id === pilih ? ' on' : '') + '" data-n="' + id + '" role="radio" aria-checked="' + (id === pilih) + '" tabindex="0"><span class="nada-r"></span><b class="grow">' + esc(nm) + '</b><button class="icon-btn" data-play="' + id + '" aria-label="Dengar ' + esc(nm) + '">' + icon('play') + '</button></div>').join('') + '</div>') +
         '<div class="field" style="margin-top:14px"><label>Ulangi bunyi</label><div class="pills wrap" id="nul">' + ULANG.map(([k, l]) => '<button class="pill' + (k === ul ? ' active' : '') + '" data-u="' + k + '">' + l + '</button>').join('') + '</div></div>' +
-        (apk ? '' : '<div class="notice" style="margin-top:12px">' + icon('info') + '<div>Agar nyaring: besarkan <b>volume media</b> HP, matikan mode senyap, dan biarkan Kesh tetap terbuka (boleh di latar belakang).</div></div>'),
+        '<div class="field nar-box" style="margin-top:16px"><label class="row" style="gap:12px;cursor:pointer"><span class="switch"><input type="checkbox" id="naron"' + (nar.aktif ? ' checked' : '') + (owner ? '' : ' disabled') + '><span></span></span><span><b>Suara narasi</b><br><span class="small muted">Setelah nada, HP membacakan pesanan dengan suara</span></span></label>' +
+          '<div id="narisi" style="margin-top:10px"' + (nar.aktif ? '' : ' hidden') + '><div class="flabel">Yang dibacakan</div><div class="sf-ceks">' + NARASI_BAGIAN.map(([k, l]) => '<label class="sf-cek"><input type="checkbox" data-nar="' + k + '"' + (nar.isi.indexOf(k) >= 0 ? ' checked' : '') + (owner ? '' : ' disabled') + '><span>' + l + '</span></label>').join('') + '</div>' +
+          '<div class="nar-contoh"><span class="small muted">Contoh:</span> <i id="nartxt"></i></div><button class="btn btn-outline btn-sm" id="nartes">' + icon('play', 'ico-sm') + 'Dengar contoh</button></div></div>' +
+        (apk ? '' : '<div class="notice" style="margin-top:12px">' + icon('info') + '<div>Agar nyaring: besarkan <b>volume media</b> HP, matikan mode senyap, dan biarkan Kesh tetap terbuka (boleh di latar belakang).' + ' Suara narasi di browser hanya terdengar saat Kesh terbuka; di aplikasi Android juga saat tertutup.</div></div>'),
       foot: '<button class="btn btn-outline" data-close>' + (owner ? 'Batal' : 'Tutup') + '</button>' + (owner ? '<button class="btn btn-primary grow" id="nsave" data-busy=" Menyimpan…">Simpan</button>' : '')
     });
     const paintSel = () => { $$('.nada-it', m).forEach((r) => { const on = r.dataset.n === pilih; r.classList.toggle('on', on); r.setAttribute('aria-checked', on); }); $$('#nul [data-u]', m).forEach((b) => b.classList.toggle('active', b.dataset.u === ul)); };
     $$('.nada-it', m).forEach((r) => r.onclick = (e) => { if (e.target.closest('[data-play]')) return; if (owner) { pilih = r.dataset.n; paintSel(); } Nada.play(r.dataset.n, 1); });
     $$('[data-play]', m).forEach((b) => b.onclick = () => Nada.play(b.dataset.play, 1));
     $$('#nul [data-u]', m).forEach((b) => b.onclick = () => { if (owner) { ul = b.dataset.u; paintSel(); } });
+    const paintNar = () => { $('#narisi', m).hidden = !nar.aktif; $('#nartxt', m).textContent = '"' + (Narasi.contoh(Object.assign({}, nar, { aktif: true })) || 'Pesanan baru.') + '"'; };
+    $('#naron', m).onchange = (e) => { nar.aktif = e.target.checked; paintNar(); };
+    $$('[data-nar]', m).forEach((c) => c.onchange = () => { nar.isi = $$('[data-nar]', m).filter((x) => x.checked).map((x) => x.dataset.nar); paintNar(); });
+    $('#nartes', m).onclick = (e) => busy(e.currentTarget, async () => { const ok = await Narasi.ucap(Narasi.contoh(Object.assign({}, nar, { aktif: true })) || 'Pesanan baru.'); if (!ok) toast(apk ? 'Suara belum bisa dibacakan. Buka Pesanan → Ganti nada → Suara narasi.' : 'Browser ini tidak mendukung suara narasi.', 'warn', 4500); });
+    paintNar();
     const sv = $('#nsave', m); if (sv) sv.onclick = () => busy(sv, async () => {
-      const r = await api('simpanPengaturan', { Nada_Pesanan: pilih, Nada_Ulang: ul });
+      const kv = { Nada_Pesanan: pilih, Nada_Ulang: ul, Narasi_Aktif: nar.aktif ? 'Y' : 'N', Narasi_Isi: nar.isi.join(',') };
+      const r = await api('simpanPengaturan', kv);
       if (!r.success) return toast(r.message || 'Gagal menyimpan', 'error');
-      [App.menu && App.menu.pengaturan, App.owner && App.owner.pengaturan].forEach((o) => { if (o) { o.Nada_Pesanan = pilih; o.Nada_Ulang = ul; } });
+      [App.menu && App.menu.pengaturan, App.owner && App.owner.pengaturan].forEach((o) => { if (o) Object.assign(o, kv); });
       if (App.menu) DB.set('menu', App.menu).catch(() => {});
-      m.close(); this.paintNotif(); toast('Nada dering disimpan ✓');
+      m.close(); this.paintNotif(); toast('Pengaturan bunyi & suara disimpan ✓');
     });
   },
   markPaid(d) {

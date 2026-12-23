@@ -205,8 +205,8 @@ const KApk = {
     const s = this.st || {}, nada = s.judulHp || 'Nada dering bawaan HP';
     return (this.siap() ? '' : '<div class="notice" style="margin-bottom:12px;background:var(--paper);color:var(--text)">' + icon('bell') + '<div class="grow"><b>Notifikasi Android:</b> ' + esc(this.ringkas()) + '</div><button class="btn btn-primary btn-sm" id="apkatur">Atur</button></div>') +
       '<div class="nada-row">' + icon('bell', 'ico-sm') + '<span class="grow">' + (this.siap() ? '<span class="badge b-ok" style="margin-right:6px">Notif Android aktif</span>' : '') + '<b>Nada:</b> ' + esc(nada) +
-      (s.senyap ? ' · bunyi walau senyap' : '') + ' · ' + esc((ULANG.find((x) => x[0] === PO.ulang()) || ULANG[1])[1].replace('Terus sampai pesanan dibuka', 'terus sampai dibuka').toLowerCase()) + '</span>' +
-      '<button class="btn btn-outline btn-sm" id="pontes">' + icon('play', 'ico-sm') + 'Tes</button>' + (App.isOwner ? '<button class="btn btn-outline btn-sm" id="ponada">Ulangi bunyi</button>' : '') + '<button class="btn btn-outline btn-sm" id="apknada">Ganti nada</button></div>';
+      (s.senyap ? ' · bunyi walau senyap' : '') + (Narasi.cfg().aktif && s.suara !== false ? ' · + suara narasi' : '') + ' · ' + esc((ULANG.find((x) => x[0] === PO.ulang()) || ULANG[1])[1].replace('Terus sampai pesanan dibuka', 'terus sampai dibuka').toLowerCase()) + '</span>' +
+      '<button class="btn btn-outline btn-sm" id="pontes">' + icon('play', 'ico-sm') + 'Tes</button>' + (App.isOwner ? '<button class="btn btn-outline btn-sm" id="ponada">Bunyi & suara</button>' : '') + '<button class="btn btn-outline btn-sm" id="apknada">Ganti nada</button></div>';
   },
   bindPesanan() {
     const on = (id, fn) => { const b = $('#' + id); if (b) b.onclick = fn; };
@@ -237,6 +237,7 @@ const KApk = {
         '</div>' +
         '<div class="field" style="margin-top:14px"><span class="flabel">Nada dering pesanan di HP ini</span>' +
           '<div class="nada-row">' + icon('bell', 'ico-sm') + '<span class="grow"><b>' + esc(s.judulHp || 'Nada dering bawaan HP') + '</b><br><span class="muted small">Pilih dari nada dering, notifikasi, atau alarm yang ada di HP</span></span><button class="btn btn-primary btn-sm" id="apkpilih">Ganti nada…</button></div></div>' +
+        (Narasi.cfg().aktif ? '<div class="field" style="margin-top:14px"><span class="flabel">Suara narasi</span><div class="nada-row">' + icon('bell', 'ico-sm') + '<span class="grow"><label class="row" style="gap:10px;cursor:pointer"><input type="checkbox" id="apksuara"' + (s.suara !== false ? ' checked' : '') + ' style="width:22px;height:22px"><b>Bacakan pesanan di HP ini</b></label><span class="muted small" id="apksuarast">' + (this.suaraSt ? esc(this.suaraSt) : 'Memeriksa suara Bahasa Indonesia…') + '</span></span><button class="btn btn-outline btn-sm" id="apksuaratest">' + icon('play', 'ico-sm') + 'Tes suara</button></div></div>' : '') +
         '<label class="row" style="margin-top:12px;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="apksenyap"' + (s.senyap ? ' checked' : '') + ' style="width:22px;height:22px;margin-top:2px"><span><b>Tetap berbunyi walau HP mode senyap/getar</b><br><span class="muted small">Memakai volume <b>alarm</b> HP. Matikan bila ingin ikut mode senyap.</span></span></label>' +
         '<div class="row wrap" style="margin-top:14px"><button class="btn btn-outline btn-sm" id="apkuji">' + icon('play', 'ico-sm') + 'Tes sekarang</button><button class="btn btn-primary btn-sm" id="apkujisv" data-busy=" Menunggu 10 detik…">' + icon('bell', 'ico-sm') + 'Tes dari server</button><button class="btn btn-ghost btn-sm" data-set="notif">Setelan notifikasi HP</button></div>' +
         '<div class="hint" style="margin-top:6px"><b>Tes dari server</b>: tekan, lalu segera kunci layar HP. Dalam ±10 detik HP harus berbunyi — tandanya notifikasi pesanan sudah benar-benar jalan.</div>' +
@@ -255,6 +256,12 @@ const KApk = {
       };
       on('apkpilih', pilihHp);
       const sy = $('#apksenyap', m); if (sy) sy.onchange = () => setel({ senyap: sy.checked });
+      const su = $('#apksuara', m); if (su) su.onchange = () => setel({ suara: su.checked });
+      on('apksuaratest', (e) => busy(e.currentTarget, async () => {
+        const r = await this.p().ucap({ teks: Narasi.contoh() || 'Pesanan baru.' }).catch((x) => ({ ok: false, pesan: x.message }));
+        if (!r.ok) { toast(r.pesan || 'Suara Bahasa Indonesia belum tersedia.', 'warn', 6000); this.p().bukaSetelan({ jenis: 'suara' }).catch(() => {}); }
+      }));
+      if ($('#apksuarast', m) && !this.suaraSt) this.p().cekSuara().then((r) => { this.suaraSt = r.ok ? 'Suara Bahasa Indonesia siap ✓' : 'Data suara Bahasa Indonesia belum ada — ketuk Tes suara untuk memasangnya'; const x = $('#apksuarast', m); if (x) x.textContent = this.suaraSt; }).catch(() => {});
       on('apkuji', () => this.uji());
       on('apkujisv', (e) => busy(e.currentTarget, async () => {
         if (!this.ok) await this.daftar(true);

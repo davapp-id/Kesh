@@ -88,6 +88,10 @@ if (cfg.firebase) {
         <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:value="#4A1820" />
     </application>`);
   }
+  // Android 11+: izin "melihat" mesin teks-ke-suara (suara narasi pesanan)
+  if (!m.includes('android.intent.action.TTS_SERVICE')) {
+    m = m.replace(/<application/, '<queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>\n\n    <application');
+  }
   const gs = path.join(PROYEK, 'app/google-services.json');
   if (!fs.existsSync(gs) || !fs.readFileSync(gs, 'utf8').trim()) console.warn('PERINGATAN: app/google-services.json belum ada — APK dibangun TANPA notifikasi Firebase.');
   else if (!fs.readFileSync(gs, 'utf8').includes('"' + paket + '"')) gagal('google-services.json bukan untuk paket ' + paket + '. Tambahkan aplikasi Android dengan nama paket itu di Firebase lalu unduh ulang.');

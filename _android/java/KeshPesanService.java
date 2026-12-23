@@ -25,9 +25,11 @@ public class KeshPesanService extends FirebaseMessagingService {
             isi = m.getNotification().getBody();
         }
         if (!"tes".equals(jenis) && KeshNotifPlugin.kabariTampilan(d)) return;
-        String ulang = d.get("ulang");
+        String ulang = d.get("ulang"), ucap = d.get("ucap");
         int id = "tes".equals(jenis) ? KeshNotif.ID_TES : KeshNotif.ID_PESANAN;
-        if ("3".equals(ulang)) KeshNotif.tampilBerulang(this, id, judul, isi, d.get("nada"), 3, d.get("buka"));
+        if (ucap != null && !ucap.trim().isEmpty() && KeshNotif.sp(this).getBoolean("suara", true))
+            KeshNotif.tampilDenganSuara(this, id, judul, isi, d.get("nada"), ulang, d.get("buka"), ucap);
+        else if ("3".equals(ulang)) KeshNotif.tampilBerulang(this, id, judul, isi, d.get("nada"), 3, d.get("buka"));
         else KeshNotif.tampil(this, id, judul, isi, d.get("nada"), "terus".equals(ulang), d.get("buka"));
     }
 

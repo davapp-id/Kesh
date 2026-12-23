@@ -623,3 +623,12 @@ html.apk { --safe-b: var(--apk-aman-bawah, env(safe-area-inset-bottom, 0px)); --
   .sf-prev { order: -1; position: static; }
   .sf-kertas { max-height: 42vh; }
 }
+
+/* ---------- v1.13.5: donat kecil terpilih di kotak kasir ---------- */
+.bx-tray { display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 5px; max-width: calc(var(--n, 6) * 46px); margin-top: 10px; }
+.bx-slot { aspect-ratio: 1 / 1; border-radius: 50%; border: 2px dashed var(--maroon-l, #B88A8F); background: rgba(251, 246, 236, .6); padding: 0; display: block; overflow: hidden; }
+.bx-slot.on { border: 2px solid var(--caramel, #C8924A); background: #fff; cursor: pointer; animation: bxSlotIn .2s ease-out; }
+.bx-slot img, .bx-slot i { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
+@keyframes bxSlotIn { from { transform: scale(.6); opacity: .3; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .bx-slot.on { animation: none; } }
+.nar-contoh { margin: 10px 0 8px; padding: 10px 12px; background: var(--paper, #F5EBDD); border-radius: 10px; font-size: 14px; line-height: 1.45; }

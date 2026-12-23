@@ -282,6 +282,7 @@ const BoxPanel = {
         '<div class="bx-sizes" role="radiogroup" aria-label="Pilih isi box" style="--n:' + Math.min(4, M.paketOf(st.pid).length) + '">' + M.paketOf(st.pid).map((b) => '<button class="bx-size" role="radio" data-bxk="' + esc(b.ID) + '"><b>Isi ' + esc(b.Isi) + '</b><span>' + rp(b.Harga_Jual) + '</span></button>').join('') + '</div>' +
         '<div class="bx-bar"><div class="bx-prog"><div class="row between"><b id="bxcount"></b><span class="small muted" id="bxhint"></span></div><div class="progress"><i id="bxbar"></i></div></div>' +
         '<button class="btn btn-primary" id="bxadd"></button></div>' +
+        '<div class="bx-tray" id="bxtray" aria-label="Donat yang dipilih — ketuk untuk mengeluarkan" hidden></div>' +
       '</div>' +
       '<div class="bx-tools"><span class="bx-title">' + esc(p.Nama) + (st.edit ? ' <span class="badge b-info">mengubah pesanan</span>' : '') + '</span><span class="grow"></span>' +
         '<button class="linkbtn" id="bxone"></button><button class="linkbtn" id="bxreset">' + (st.edit ? 'Batal ubah' : 'Ulangi') + '</button></div>' +
@@ -313,6 +314,25 @@ const BoxPanel = {
     $('#bxone', root).onclick = () => { if (!this.isi()) return toast('Pilih isi box dulu', 'warn', 1500); this.st.one = !this.st.one; this.refresh(); };
     $('#bxreset', root).onclick = () => { const pid = this.st.pid; this.st = this.fresh(pid); Kasir.renderGrid(); };
     $('#bxadd', root).onclick = () => this.add();
+    $('#bxtray', root).onclick = (e) => {                       // ketuk donat kecil → keluarkan satu
+      const sl = e.target.closest('[data-slot-id]'); if (!sl) return;
+      const id = sl.dataset.slotId; this.st.top[id] = Math.max(0, (this.st.top[id] || 0) - 1); this.refresh();
+    };
+  },
+  // Donat kecil terpilih di atas (seperti toko online). Urutan mengikuti rasa yang dipilih lebih dulu.
+  paintTray() {
+    const tray = $('#bxtray'); if (!tray) return;
+    const n = this.isi(); tray.hidden = !n; if (!n) { tray.innerHTML = ''; return; }
+    const seq = []; Object.keys(this.st.top).forEach((id) => { for (let i = 0; i < (this.st.top[id] || 0); i++) seq.push(id); });
+    tray.style.setProperty('--n', Math.max(n, 6));
+    const tops = M.toppings(), html = (id) => {
+      if (!id) return '<span class="bx-slot" data-k=""></span>';
+      const t = tops.find((x) => x.ID === id) || {}, bg = esc(t.Warna || '#C8924A');
+      return '<button type="button" class="bx-slot on" data-k="' + esc(id) + '" data-slot-id="' + esc(id) + '" title="' + esc(t.Nama || '') + ' — ketuk untuk keluarkan" aria-label="Keluarkan ' + esc(t.Nama || '') + '">' +
+        (t.Foto_URL ? '<img src="' + esc(t.Foto_URL) + '" alt="" style="background:' + bg + '" onerror="this.replaceWith(Object.assign(document.createElement(\'i\'),{style:\'background:' + bg + '\'}))">' : '<i style="background:' + bg + '"></i>') + '</button>';
+    };
+    if (tray.children.length !== n) { tray.innerHTML = Array.from({ length: n }, (_, i) => html(seq[i] || '')).join(''); return; }
+    for (let i = 0; i < n; i++) { const id = seq[i] || '', k = tray.children[i]; if ((k.dataset.k || '') !== id) k.outerHTML = html(id); }   // hanya slot yang berubah
   },
   refresh() {
     const st = this.st, n = this.isi(), f = this.filled(), full = n > 0 && f === n;
@@ -332,6 +352,7 @@ const BoxPanel = {
     $('#bxhint').textContent = !n ? 'lalu ketuk foto donat' : st.one ? 'Ketuk 1 rasa untuk semua' : f < n ? 'tambah ' + (n - f) + ' lagi' : '';
     const bar = $('#bxbar'); bar.style.width = (n ? Math.min(100, f / n * 100) : 0) + '%'; bar.parentNode.classList.toggle('full', full);
     const one = $('#bxone'); one.textContent = st.one ? 'Batal satu rasa' : 'Satu rasa semua'; one.hidden = !n;
+    this.paintTray();
     const ucOk = !(st.ucOn && !st.uc.trim());
     const b = $('#bxadd'); b.disabled = !(full && ucOk);
     b.innerHTML = (st.edit ? 'Simpan' : 'Tambah') + '<span class="hide-xs"> ' + (st.edit ? '' : 'pesanan') + '</span>' + (n ? ' · ' + rp(this.price() * st.qty) : '');

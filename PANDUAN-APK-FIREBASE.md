@@ -244,6 +244,28 @@ Lalu ketuk **Simpan**.
 
 ---
 
+## Suara narasi (membacakan pesanan)
+
+Setelah nada berbunyi, HP bisa membacakan pesanan, misalnya: *"Pesanan baru dari Budi, diambil. Total dua puluh ribu rupiah."* Ini juga jalan saat Kesh tertutup.
+
+**Owner mengatur (berlaku di semua HP):** Pesanan → **Bunyi & suara** (di Chrome: tombol **Ubah**) → nyalakan **Suara narasi** → centang yang ingin dibacakan:
+
+- Nama pemesan
+- Ambil / diantar
+- Rincian pesanan (mis. "1 Donat Box isi 6, 2 Roti Keju")
+- Total harga
+- Cara bayar
+
+Ketuk **Dengar contoh**, lalu **Simpan**.
+
+**Di masing-masing HP:** Pesanan → **Ganti nada** → bagian **Suara narasi**. Di sana bisa mematikan suara khusus untuk HP itu, dan ada tombol **Tes suara**. Bila tertulis *"Data suara Bahasa Indonesia belum ada"*, ketuk **Tes suara**. HP membuka halaman pemasangan suara Google: pilih **Bahasa Indonesia**, unduh (±10–30 MB), lalu tes lagi.
+
+Catatan:
+- Ulangi bunyi **3 kali** = nada + suara diulang sampai 3 kali (±15 detik).
+- **Terus sampai dibuka** = nada terus berbunyi dan suara dibacakan sekali.
+- Suara memakai volume alarm bila **Tetap berbunyi walau senyap** dicentang.
+- Di Kesh versi Chrome, suara hanya terdengar saat Kesh sedang terbuka.
+
 ## Pemakaian sehari-hari
 
 - Kesh boleh ditutup. Saat pesanan masuk, HP berbunyi dan muncul notifikasi **🔔 Pesanan online baru**.

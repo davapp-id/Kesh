@@ -126,6 +126,26 @@ public final class KeshNotif {
         tampilDiam(c, id, judul, isi, nadaServer, buka);
     }
 
+    /**
+     * Nada lalu suara narasi. ulang "3": nada+suara diulang sampai 3 kali (dibatasi ±15 detik);
+     * "terus": nada berulang terus (FLAG_INSISTENT) dan narasi dibacakan sekali. Berhenti bila notifikasi sudah diketuk/digeser.
+     */
+    static void tampilDenganSuara(Context c, int id, String judul, String isi, String nadaServer, String ulang, String buka, String ucap) {
+        long mulai = System.currentTimeMillis(), jedaNada = Math.min(3000L, Math.max(1200L, lamaNada(c, nadaServer)));
+        boolean terus = "terus".equals(ulang);
+        int kali = "3".equals(ulang) ? 3 : 1;
+        tampil(c, id, judul, isi, nadaServer, terus, buka);
+        for (int i = 0; i < kali; i++) {
+            if (i > 0) {
+                if (!masihTampil(c, id) || System.currentTimeMillis() - mulai > 12000L) return;
+                tampil(c, id, judul, isi, nadaServer, false, buka);          // nada lagi
+            }
+            try { Thread.sleep(jedaNada); } catch (InterruptedException e) { return; }
+            if (!masihTampil(c, id)) return;
+            KeshSuara.ucap(c, ucap, 9000L);
+        }
+    }
+
     static boolean masihTampil(Context c, int id) {
         if (Build.VERSION.SDK_INT < 23) return true;
         try {

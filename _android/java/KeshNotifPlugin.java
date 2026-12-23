@@ -55,6 +55,7 @@ import java.util.Map;
  *   simpan()       simpan berkas (base64) ke folder Download/Kesh
  *   bagikan()      bagikan teks / berkas lewat menu Bagikan Android
  *   cetak()        cetak halaman yang tampil (pengganti window.print)
+ *   ucap()         bacakan teks (suara narasi) · cekSuara() suara Bahasa Indonesia tersedia?
  * Event ke tampilan: "pesan" (pesanan masuk saat aplikasi terbuka), "buka" (notifikasi diketuk), "token" (token baru).
  */
 @CapacitorPlugin(
@@ -157,6 +158,7 @@ public class KeshNotifPlugin extends Plugin {
         r.put("uriHp", p.getString("uriHp", ""));
         r.put("judulHp", p.getString("judulHp", ""));
         r.put("senyap", p.getBoolean("senyap", true));
+        r.put("suara", p.getBoolean("suara", true));
         r.put("android", Build.VERSION.SDK_INT);
         r.put("merek", Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.toLowerCase());
         return r;
@@ -183,6 +185,7 @@ public class KeshNotifPlugin extends Plugin {
         if (call.hasOption("uriHp")) e.putString("uriHp", call.getString("uriHp", ""));
         if (call.hasOption("judulHp")) e.putString("judulHp", call.getString("judulHp", ""));
         if (call.hasOption("senyap")) e.putBoolean("senyap", Boolean.TRUE.equals(call.getBoolean("senyap", true)));
+        if (call.hasOption("suara")) e.putBoolean("suara", Boolean.TRUE.equals(call.getBoolean("suara", true)));
         e.apply();
         KeshNotif.kanal(getContext(), null);
         call.resolve(statusObj());
@@ -227,6 +230,26 @@ public class KeshNotifPlugin extends Plugin {
         call.resolve(statusObj());
     }
 
+    // suara narasi: bacakan teks (menunggu sampai selesai)
+    @PluginMethod
+    public void ucap(PluginCall call) {
+        final String teks = call.getString("teks", "");
+        final Context c = getContext();
+        new Thread(() -> {
+            String err = KeshSuara.ucap(c, teks, 15000L);
+            JSObject o = new JSObject();
+            o.put("ok", err == null);
+            o.put("pesan", err == null ? "" : err);
+            call.resolve(o);
+        }).start();
+    }
+
+    @PluginMethod
+    public void cekSuara(PluginCall call) {
+        final Context c = getContext();
+        new Thread(() -> { JSObject o = new JSObject(); o.put("ok", KeshSuara.ada(c)); call.resolve(o); }).start();
+    }
+
     @PluginMethod
     public void hentikan(PluginCall call) {
         JSObject o = new JSObject();
@@ -247,6 +270,9 @@ public class KeshNotifPlugin extends Plugin {
             } else {
                 i = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
             }
+        } else if ("suara".equals(jenis)) {
+            i = new Intent("android.speech.tts.engine.INSTALL_TTS_DATA");   // pasang data suara (Bahasa Indonesia)
+            if (i.resolveActivity(c.getPackageManager()) == null) i = new Intent("com.android.settings.TTS_SETTINGS");
         } else if ("notif".equals(jenis) && Build.VERSION.SDK_INT >= 26) {
             i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
             i.putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName());
