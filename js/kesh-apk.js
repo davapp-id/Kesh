@@ -215,8 +215,10 @@ const KApk = {
     on('pontes', (e) => busy(e.currentTarget, () => this.uji()));
   },
   async uji() {
-    await this.p().uji({ nada: PO.nada(), ulang: PO.ulang() === 'terus' ? '1' : PO.ulang() }).catch((e) => toast((e && e.message) || 'Gagal', 'error'));
-    toast('Notifikasi tes dikirim. Geser notifikasinya untuk menghentikan bunyi.', 'ok', 3500);
+    // sama seperti pesanan masuk: nada dering HP → suara narasi, diulang sesuai "Ulangi bunyi"
+    const ucap = Narasi.cfg().aktif && (this.st || {}).suara !== false ? Narasi.contoh() : '';
+    await this.p().uji({ nada: PO.nada(), ulang: PO.ulang(), ucap }).catch((e) => toast((e && e.message) || 'Gagal', 'error'));
+    toast(PO.ulang() === 'terus' ? 'Tes berbunyi terus seperti pesanan sungguhan — ketuk/geser notifikasinya untuk berhenti.' : 'Tes dimulai: nada lalu suara. Ketuk/geser notifikasi untuk berhenti.', 'ok', 4000);
   },
 
   // ---------------------------------------------------------------- jendela pengaturan notifikasi HP

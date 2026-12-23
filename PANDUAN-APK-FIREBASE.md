@@ -261,7 +261,10 @@ Ketuk **Dengar contoh**, lalu **Simpan**.
 **Di masing-masing HP:** Pesanan → **Ganti nada** → bagian **Suara narasi**. Di sana bisa mematikan suara khusus untuk HP itu, dan ada tombol **Tes suara**. Bila tertulis *"Data suara Bahasa Indonesia belum ada"*, ketuk **Tes suara**. HP membuka halaman pemasangan suara Google: pilih **Bahasa Indonesia**, unduh (±10–30 MB), lalu tes lagi.
 
 Catatan:
-- Ulangi bunyi **3 kali** = nada + suara diulang sampai 3 kali (±15 detik).
+- Urutannya: **nada dering HP → suara** (jeda kurang dari 1 detik). Nada HP yang panjang dipotong ±3,5 detik supaya suara cepat terdengar.
+- Bila nada pilihan gagal diputar, Kesh memakai nada notifikasi bawaan HP, lalu nada Kesh, supaya selalu ada bunyi.
+- Tombol **Tes** di halaman Pesanan membunyikan persis seperti pesanan masuk: nada lalu suara, sesuai pilihan Ulangi bunyi.
+- Ulangi bunyi **3 kali** = nada + suara diulang 3 kali.
 - **Terus sampai dibuka** = nada terus berbunyi dan suara dibacakan sekali.
 - Suara memakai volume alarm bila **Tetap berbunyi walau senyap** dicentang.
 - Di Kesh versi Chrome, suara hanya terdengar saat Kesh sedang terbuka.

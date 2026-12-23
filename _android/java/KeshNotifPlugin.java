@@ -222,11 +222,16 @@ public class KeshNotifPlugin extends Plugin {
 
     @PluginMethod
     public void uji(PluginCall call) {
+        // Tes = sama persis dengan pesanan masuk: nada dering HP lalu suara narasi (bila ada teks & suara HP ini menyala)
         final Context c = getContext();
-        final String nada = call.getString("nada", ""), ulang = call.getString("ulang", "");
+        final String nada = call.getString("nada", ""), ulang = call.getString("ulang", ""), ucap = call.getString("ucap", "");
         final String judul = "🔔 Tes notifikasi Kesh", isi = "Begini bunyinya saat ada pesanan online baru.";
-        if ("3".equals(ulang)) new Thread(() -> KeshNotif.tampilBerulang(c, KeshNotif.ID_TES, judul, isi, nada, 3, "pesanan")).start();
-        else KeshNotif.tampil(c, KeshNotif.ID_TES, judul, isi, nada, "terus".equals(ulang) || Boolean.TRUE.equals(call.getBoolean("terus", false)), "pesanan");
+        final boolean pakaiSuara = ucap != null && !ucap.trim().isEmpty() && KeshNotif.sp(c).getBoolean("suara", true);
+        new Thread(() -> {
+            if (pakaiSuara) KeshNotif.tampilDenganSuara(c, KeshNotif.ID_TES, judul, isi, nada, ulang, "pesanan", ucap);
+            else if ("3".equals(ulang)) KeshNotif.tampilBerulang(c, KeshNotif.ID_TES, judul, isi, nada, 3, "pesanan");
+            else KeshNotif.tampil(c, KeshNotif.ID_TES, judul, isi, nada, "terus".equals(ulang), "pesanan");
+        }).start();
         call.resolve(statusObj());
     }
 

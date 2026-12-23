@@ -110,7 +110,11 @@ const Narasi = {
     try {
       const u = new SpeechSynthesisUtterance(t); u.lang = 'id-ID'; u.rate = 0.95; u.volume = 1;
       const v = speechSynthesis.getVoices().find((x) => /^id|^in/i.test(x.lang)); if (v) u.voice = v;
-      speechSynthesis.cancel(); speechSynthesis.speak(u); return true;
+      return await new Promise((res) => {                      // tunggu sampai selesai dibacakan
+        const t = setTimeout(() => res(true), 15000);
+        u.onend = u.onerror = () => { clearTimeout(t); res(true); };
+        speechSynthesis.cancel(); speechSynthesis.speak(u);
+      });
     } catch (e) { return false; }
   }
 };
@@ -177,7 +181,7 @@ const PO = {
     // APK di latar belakang: notifikasi Android (Firebase) yang berbunyi — jangan dobel
     // APK: pesanan selalu dibunyikan Android dengan nada HP (juga saat Kesh terbuka) — nada Kesh tidak dipakai
     const apkLatar = window.KApk && KApk.aktif() && KApk.siap();
-    if (!apkLatar) { this.beep(); const t = Narasi.teks(baru, cek); if (t) setTimeout(() => Narasi.ucap(t), 2200); }
+    if (!apkLatar) this.bunyiPesanan(Narasi.teks(baru, cek));
     if (navigator.vibrate && !apkLatar) navigator.vibrate([180, 80, 180]);
     if (App.currentPage !== 'pesanan') toastAction(title + ': ' + body.split('\n')[0], 'Lihat', () => go('pesanan'));
     if (window.Notification && Notification.permission === 'granted' && (document.visibilityState !== 'visible' || App.currentPage !== 'pesanan')) {
@@ -188,6 +192,18 @@ const PO = {
   // ------------------------------------------------ nada dering (dipilih owner, berlaku di semua HP kasir)
   nada() { return Nada.valid(App.setting('Nada_Pesanan', 'dingdong')); },
   ulang() { const u = String(App.setting('Nada_Ulang', '3')); return ULANG.some((x) => x[0] === u) ? u : '3'; },
+  // Nada lalu suara narasi (jeda < 1 detik), diulang sesuai "Ulangi bunyi". Tanpa teks: nada saja seperti biasa.
+  async bunyiPesanan(teks, tes) {
+    if (!teks) { if (tes) Nada.play(this.nada(), this.ulang() === '3' ? 3 : 1); else this.beep(); return; }
+    const u = this.ulang(), id = this.nada(), kali = u === '3' ? 3 : 1, tunggu = (ms) => new Promise((r) => setTimeout(r, ms));
+    const lama = Math.round(Nada.samples(id, 1).y.length / Nada.RATE * 1000);
+    for (let i = 0; i < kali; i++) {
+      if (i) await tunggu(500);
+      Nada.play(id, 1); await tunggu(lama + 200);
+      await Narasi.ucap(teks);
+    }
+    if (u === 'terus' && !tes) this.ringLoop();
+  },
   beep() {
     const u = this.ulang();
     Nada.play(this.nada(), u === '1' ? 1 : 3);
@@ -267,7 +283,7 @@ const PO = {
       '<div class="nada-row">' + icon('bell', 'ico-sm') + '<span class="grow">' + (KPush.ok ? '<span class="badge b-ok" style="margin-right:6px">Notif latar belakang aktif</span>' : '') + '<b>Nada:</b> ' + esc(Nada.nama(this.nada())) + ' · ' + esc((ULANG.find((x) => x[0] === this.ulang()) || ULANG[1])[1].replace('Terus sampai pesanan dibuka', 'terus sampai dibuka').toLowerCase()) + '</span><button class="btn btn-outline btn-sm" id="pontes">' + icon('play', 'ico-sm') + 'Tes</button><button class="btn btn-outline btn-sm" id="ponada">' + (App.isOwner ? 'Ubah' : 'Lihat') + '</button></div>';
     const b = $('#ponon'); if (b) b.onclick = async () => { try { await Notification.requestPermission(); } catch (e) { /* abaikan */ } Nada.play(this.nada(), 1); await KPush.daftar(true); this.paintNotif(); };
     const pp = $('#popush'); if (pp) pp.onclick = () => busy(pp, async () => { const ok = await KPush.daftar(true); toast(ok ? 'Notifikasi latar belakang aktif ✓' : 'Belum berhasil. Pastikan online & Chrome versi terbaru.', ok ? 'ok' : 'warn', 3500); this.paintNotif(); });
-    $('#pontes').onclick = () => Nada.play(this.nada(), 1);
+    $('#pontes').onclick = (e) => busy(e.currentTarget, () => this.bunyiPesanan(Narasi.cfg().aktif ? Narasi.contoh() : '', true));   // sama seperti pesanan masuk
     $('#ponada').onclick = () => this.nadaPicker();
   },
   groups() {
