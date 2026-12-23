@@ -225,8 +225,11 @@ function renderBar() {
   const bar = $('#cartbar'); if (!bar) return;
   const n = S.count();
   bar.hidden = !n || !S.open();
-  bar.innerHTML = '<button class="cb" id="cbopen"><span class="cb-ic">' + ic('bag') + '<b>' + n + '</b></span><span class="cb-t"><small>Keranjang</small>' + rp(S.sub()) + '</span><span class="cb-go">Lanjut pesan ›</span></button>';
+  bar.innerHTML = '<div class="cb"><button type="button" class="cb-info" id="cbcart" aria-label="Lihat keranjang"><span class="cb-ic">' + ic('bag') + '<b>' + n + '</b></span><span class="cb-t"><small>Keranjang</small>' + rp(S.sub()) + '</span></button>' +
+    '<button type="button" class="cb-ubah" id="cbedit">Ubah</button><button type="button" class="cb-go" id="cbopen">Lanjut pesan ›</button></div>';
   $('#cbopen').onclick = () => openCheckout();
+  $('#cbedit').onclick = () => openCart();
+  $('#cbcart').onclick = () => openCart();
 }
 
 // ---------------------------------------------------------------- pilih produk
